@@ -20,6 +20,7 @@ import {
 import { audioEngine } from '../engine/audio';
 import { CHARGE_END, IMPACT, STRIKE_END, StrikeAnimator } from '../engine/strikeFx';
 import { CharacterPortrait } from '../components/CharacterPortrait';
+import { cardArtUrl, hasCardArt } from '../data/cardArt';
 import { HenchmanArt, Onomatopoeia, RpsIcon, StarsRow } from './duel/DuelArt';
 import { ModeOverlay } from './ModeOverlay';
 
@@ -610,7 +611,13 @@ const DuelCardView: React.FC<{
         className="relative mx-1.5 mt-1 aspect-[4/5] overflow-hidden rounded-lg border-2 border-[#090d16]"
         style={{ background: `linear-gradient(145deg, ${card.colors.primary}, ${card.colors.secondary})` }}
       >
-        {char ? <CharacterPortrait char={char} className="h-full w-full !border-0 !rounded-none" /> : <HenchmanArt card={card} />}
+        {char ? (
+          <CharacterPortrait char={char} className="h-full w-full !border-0 !rounded-none" />
+        ) : hasCardArt(card.id) ? (
+          <img src={cardArtUrl(card.id)} alt={card.name} className="h-full w-full object-cover object-top" draggable={false} />
+        ) : (
+          <HenchmanArt card={card} />
+        )}
         <span
           className={`absolute left-1 top-1 rounded px-1 py-[1px] text-[8px] font-extrabold ${
             card.side === 'hero' ? 'bg-sky-500 text-slate-950' : card.side === 'villain' ? 'bg-rose-600 text-white' : 'bg-slate-800 text-slate-200'

@@ -32,8 +32,25 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
 - `public/manifest.webmanifest`: nome, tela cheia, retrato, cores, ícones.
 - `public/icons/`: ícones gerados (“VS” vermelho/azul). Trocar aqui para mudar o ícone.
 - `public/sw.js`: service worker (rede primeiro para páginas, cache primeiro para o resto; funciona offline).
-  Ao mudar arquivos importantes, aumentar a versão em `CACHE` (hoje `mvdc-v4`).
+  Ao mudar arquivos importantes, aumentar a versão em `CACHE` (hoje `mvdc-v5`).
 - `index.html`: link do manifest, meta tags de app e registro do service worker.
+
+## Artes dos personagens (desenho animado oficial)
+- `public/art/<id>.webp` (320x400, 4:5, WebP q80, ~330 KB no total). Lista em `src/data/cardArt.ts`.
+- `CharacterPortrait` usa a arte local primeiro (offline), depois a API akabab (jsDelivr), depois o sprite.
+  No Duelo, capangas com arte usam a imagem; os sem arte continuam com `HenchmanArt` (vetor).
+- Fontes (quadros/artes das séries, achados pela API MediaWiki; o dono tem autorização Marvel/DC):
+  - DC: DC Animated Universe (dcau.fandom.com, traço Bruce Timm) — Superman, Batman, Mulher-Maravilha,
+    Flash, Lanterna Verde (John Stewart), Aquaman, Robin (Dick Grayson, BTAS), Coringa, Darkseid, Lex Luthor,
+    Arlequina; capangas Parademônio, hienas (Bud e Lou), palhaço (Mo/Lar/Cur), robô LexCorp (Wayne/Lex T-7).
+  - Adão Negro: DC Showcase "Superman/Shazam!: The Return of Black Adam" (dc.fandom.com, traço parecido).
+  - Exterminador (Deathstroke): Slade de "Teen Titans" (2003) (dc.fandom.com).
+  - Marvel: Terra-8096 (marvel.fandom.com) — "Avengers: Earth's Mightiest Heroes" (Homem de Ferro,
+    Capitão América, Thor, Hulk, Homem-Aranha, Dr. Destino, Loki; capangas Doombot e Gigante de Gelo/Ymir)
+    e "Wolverine and the X-Men" (Wolverine, Ciclope, Magneto).
+  - Thanos: "Avengers Assemble" (Terra-12041). Chitauri (capanga): "Ultimate Spider-Man" (Terra-12041).
+  - Venom e Duende Verde: "The Spectacular Spider-Man" (Terra-26496).
+  - Sem arte (vetor): capangas Simbionte, Acólito, capanga do Duende, guarda de Kahndaq, mercenário.
 
 ## Build e deploy
 - `npm install && npm run build` → `dist/`.
@@ -46,8 +63,8 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
   Limite: ~3 MB gzip no plano grátis.
 
 ## Ideias de melhoria (pendentes)
-- Artes dos personagens: o usuário tem autorização para usar as imagens oficiais Marvel/DC e quer um estilo
-  animado único. Existe o ambiente "Marvel vs DC Arcade" com acesso às wikis Fandom e ao jsDelivr para buscá-las.
+- Artes: trocar por imagens de fundo limpo/de frente quando houver (várias são quadros de episódio);
+  faltam capangas Simbionte, Acólito, capanga do Duende, guarda de Kahndaq e mercenário.
 - Passivas, classes e carga do especial diferente por personagem nos 5 modos; dificuldade Insano com
   comportamentos novos (inimigos de elite, chefes com fases, mutadores, nota S/A/B/C).
 - Modo simplificado: dificuldade Fácil fixa, sem textos longos.
