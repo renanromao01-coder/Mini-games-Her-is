@@ -81,6 +81,9 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
 - Melhorar arte e animações dos 5 modos arcade (impacto nos golpes, cenários, sprites maiores).
 - Novos modos sugeridos: Resgate (salvar civis, sem inimigos) e Desafio dos Chefões.
 - Duelo: capangas com variações de tipo, chefe final na Campanha.
+- Duelo: mostrar a VELOCIDADE na carta (pedido do dono: "como eu sei quem é mais rápido?"). Hoje ela só
+  desempata (mesmo tipo e mesmas estrelas) e não aparece. Ideia: ícone de raio com 1 a 3 marcas na carta,
+  e no painel "Por quê?" mostrar as duas velocidades lado a lado; o encontro "A Grande Corrida" também usa isso.
 - Modo simplificado: dificuldade Fácil fixa, sem textos longos.
 - Remover dependências não usadas (`@google/genai`, `express`, `dotenv`).
 - Branch de trabalho: `claude/focused-brown-13oppv` (a `main` ainda está vazia).
