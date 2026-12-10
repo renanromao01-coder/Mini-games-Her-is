@@ -1,7 +1,7 @@
 # Marvel vs DC: Multiverse Arcade — contexto do projeto
 
 Jogo arcade mobile (React 19 + Vite 8 + Tailwind 4 + TypeScript), exportado do Google AI Studio.
-Pensado para celular, em retrato. Será usado por uma criança pequena: priorizar simplicidade e estabilidade.
+Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
 
 ## Onde está no ar
 - Site/app: https://marvel-vs-dc-arcade.pages.dev (Cloudflare Pages, projeto `marvel-vs-dc-arcade`)
@@ -33,6 +33,6 @@ Pensado para celular, em retrato. Será usado por uma criança pequena: prioriza
   Limite: ~3 MB gzip no plano grátis.
 
 ## Ideias de melhoria (pendentes)
-- Modo “criança”: dificuldade Fácil fixa, sem textos longos.
+- Modo simplificado: dificuldade Fácil fixa, sem textos longos.
 - Remover dependências não usadas (`@google/genai`, `express`, `dotenv`).
 - Branch de trabalho: `claude/focused-brown-13oppv` (a `main` ainda está vazia).
