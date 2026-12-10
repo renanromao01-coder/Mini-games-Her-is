@@ -96,3 +96,166 @@
   background: #334155;
   border-radius: 3px;
 }
+
+/* ===================== MODO DUELO ===================== */
+.duel-title {
+  font-family: 'Bangers', 'Rubik', sans-serif;
+  letter-spacing: 0.04em;
+  text-shadow: 2px 2px 0 #090d16;
+}
+
+.duel-bg {
+  background:
+    radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.16), transparent 55%),
+    repeating-conic-gradient(from 0deg at 50% 45%, rgba(255, 255, 255, 0.035) 0deg 6deg, transparent 6deg 12deg),
+    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1.4px) 0 0 / 9px 9px,
+    linear-gradient(180deg, #1a1440 0%, #0c1222 60%, #0a0f1f 100%);
+}
+
+.duel-card {
+  display: block;
+  border: 4px solid var(--type);
+  background: linear-gradient(180deg, #1c2747, #111830);
+  box-shadow: 0 0 0 3px #090d16, 0 7px 0 #090d16, 0 0 22px color-mix(in srgb, var(--type) 45%, transparent);
+  transition: transform 120ms ease, box-shadow 160ms ease;
+}
+.duel-card:disabled { cursor: default; }
+.pickable .duel-card:active:not(:disabled) { transform: scale(0.96); }
+.pickable .duel-card { animation: card-idle 2.4s ease-in-out infinite; }
+.pickable:nth-child(2) .duel-card { animation-delay: -1.2s; }
+@keyframes card-idle { 50% { transform: translateY(-5px) rotate(-1deg); } }
+.duel-card.picked { box-shadow: 0 0 0 3px #090d16, 0 0 0 7px #fde047, 0 7px 0 #090d16, 0 0 30px #fde047; }
+
+.vs-badge {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%) rotate(-8deg);
+  z-index: 5;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  background: #090d16;
+  border: 3px solid #fde047;
+  color: #fde047;
+  font-size: 12px;
+  box-shadow: 0 4px 0 #000a;
+  pointer-events: none;
+}
+
+.duel-stamp {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%) rotate(-14deg) scale(2.4);
+  opacity: 0;
+  padding: 2px 10px;
+  border: 4px solid #fde047;
+  border-radius: 8px;
+  background: #16a34a;
+  color: #fff;
+  font-size: 26px;
+  white-space: nowrap;
+  animation: stamp-in 0.4s 0.05s forwards cubic-bezier(0.2, 1.6, 0.4, 1);
+  box-shadow: 0 4px 0 #090d16;
+}
+@keyframes stamp-in { to { transform: translate(-50%, -50%) rotate(-14deg) scale(1); opacity: 1; } }
+
+/* Entradas sorteadas */
+.enter-slide .duel-card { animation: enter-slide 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) both, card-idle 2.4s 0.5s ease-in-out infinite; }
+.enter-drop .duel-card { animation: enter-drop 0.55s cubic-bezier(0.3, 1.5, 0.5, 1) both, card-idle 2.4s 0.55s ease-in-out infinite; }
+.enter-spin .duel-card { animation: enter-spin 0.6s ease-out both, card-idle 2.4s 0.6s ease-in-out infinite; }
+.enter-flip .duel-card { animation: enter-flip 0.6s ease-out both, card-idle 2.4s 0.6s ease-in-out infinite; }
+.enter-zoom .duel-card { animation: enter-zoom 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both, card-idle 2.4s 0.5s ease-in-out infinite; }
+@keyframes enter-slide { from { transform: translateX(140%) rotate(18deg); opacity: 0; } }
+.duel-card-wrap:first-child.enter-slide .duel-card { animation-name: enter-slide-l, card-idle; }
+@keyframes enter-slide-l { from { transform: translateX(-140%) rotate(-18deg); opacity: 0; } }
+@keyframes enter-drop { from { transform: translateY(-120%) scale(1.2); opacity: 0; } }
+@keyframes enter-spin { from { transform: rotate(-540deg) scale(0.1); opacity: 0; } }
+@keyframes enter-flip { from { transform: perspective(600px) rotateY(180deg) scale(0.8); filter: brightness(3); } }
+@keyframes enter-zoom { from { transform: scale(0.1); opacity: 0; filter: brightness(4); } }
+
+/* Investida da carta vencedora */
+.lunge-right .duel-card { animation: lunge-right 0.75s ease-in-out both; }
+.lunge-left .duel-card { animation: lunge-left 0.75s ease-in-out both; }
+@keyframes lunge-right { 0% { transform: none; } 40% { transform: translateX(-12%) rotate(-6deg) scale(1.04); } 70% { transform: translateX(28%) rotate(4deg) scale(1.08); } 100% { transform: none; } }
+@keyframes lunge-left { 0% { transform: none; } 40% { transform: translateX(12%) rotate(6deg) scale(1.04); } 70% { transform: translateX(-28%) rotate(-4deg) scale(1.08); } 100% { transform: none; } }
+
+/* Reações da carta perdedora */
+.fx-knock .duel-card { animation: fx-knock 0.4s ease-out both; }
+.fx-burn .duel-card { animation: fx-burn 0.5s ease-out both; }
+.fx-shock .duel-card { animation: fx-shock 0.45s steps(2) both; }
+.fx-freeze .duel-card { animation: fx-freeze 0.5s ease-out both; }
+.fx-wet .duel-card { animation: fx-wet 0.5s ease-out both; }
+.fx-cut .duel-card { animation: fx-cut 0.4s ease-out both; }
+.fx-crush .duel-card { animation: fx-crush 0.45s ease-out both; }
+.fx-stuck .duel-card { animation: fx-stuck 0.5s ease-out both; }
+.fx-dust .duel-card { animation: fx-dust 0.4s ease-out both; }
+@keyframes fx-knock { 0% { filter: brightness(4); } 30% { transform: translateX(var(--kx, 10%)) rotate(8deg); } 100% { transform: translateX(var(--kx, 10%)) rotate(8deg); filter: none; } }
+@keyframes fx-burn { 0% { filter: brightness(4) sepia(1) saturate(6) hue-rotate(-30deg); } 100% { filter: brightness(0.7) sepia(0.6) saturate(3) hue-rotate(-20deg); transform: rotate(4deg); } }
+@keyframes fx-shock { 0%, 50% { filter: brightness(5) saturate(0); transform: translateX(-4px); } 25%, 75% { filter: invert(1); transform: translateX(4px); } 100% { filter: brightness(1.4); } }
+@keyframes fx-freeze { 0% { filter: brightness(4); } 100% { filter: hue-rotate(160deg) saturate(0.4) brightness(1.4); transform: scale(0.97); } }
+@keyframes fx-wet { 0% { filter: brightness(3); } 100% { filter: saturate(0.4) brightness(0.8); transform: translateY(6px) rotate(-3deg); } }
+@keyframes fx-cut { 0% { filter: brightness(4); } 100% { transform: rotate(-6deg) translateY(4px); clip-path: polygon(0 0, 100% 0, 100% 46%, 0 58%, 0 100%, 100% 100%, 100% 52%, 0 64%); } }
+@keyframes fx-crush { 0% { filter: brightness(4); } 100% { transform: scaleY(0.72) scaleX(1.12) translateY(18%); } }
+@keyframes fx-stuck { 0% { filter: brightness(3); } 100% { filter: grayscale(0.6) brightness(1.2); transform: rotate(-5deg) scale(0.95); } }
+@keyframes fx-dust { 0% { filter: brightness(6) saturate(0); } 100% { filter: sepia(1) brightness(0.8); } }
+.duel-card-wrap:first-child { --kx: -10%; }
+
+/* Saídas sorteadas */
+.exit-fly.to-right { animation: exit-fly-r 0.7s ease-in forwards; }
+.exit-fly.to-left { animation: exit-fly-l 0.7s ease-in forwards; }
+.exit-fall { animation: exit-fall 0.7s ease-in forwards; }
+.exit-spin { animation: exit-spin 0.7s ease-in forwards; }
+.exit-dust { animation: exit-dust 0.8s ease-in forwards; }
+.exit-up { animation: exit-up 0.7s 0.2s ease-in forwards; }
+@keyframes exit-fly-r { to { transform: translate(160%, -60%) rotate(160deg); opacity: 0; } }
+@keyframes exit-fly-l { to { transform: translate(-160%, -60%) rotate(-160deg); opacity: 0; } }
+@keyframes exit-fall { 20% { transform: translateY(-10%) rotate(-6deg); } to { transform: translateY(160%) rotate(25deg); opacity: 0; } }
+@keyframes exit-spin { to { transform: scale(0) rotate(720deg); opacity: 0; } }
+@keyframes exit-dust { to { opacity: 0; filter: blur(6px) sepia(1); transform: translate(10%, -6%) scale(1.05); } }
+@keyframes exit-up { to { transform: translateY(-140%) scale(0.8); opacity: 0; } }
+
+/* Tremor de tela */
+.shake-light { animation: shake-light 0.25s linear; }
+.shake-mid { animation: shake-mid 0.35s linear; }
+.shake-heavy { animation: shake-heavy 0.5s linear; }
+@keyframes shake-light { 25% { transform: translate(-3px, 1px); } 50% { transform: translate(3px, -1px); } 75% { transform: translate(-2px, 0); } }
+@keyframes shake-mid { 15% { transform: translate(-7px, 3px); } 35% { transform: translate(6px, -4px); } 55% { transform: translate(-5px, 2px); } 75% { transform: translate(3px, -1px); } }
+@keyframes shake-heavy { 10% { transform: translate(-12px, 6px) rotate(-1deg); } 25% { transform: translate(11px, -7px) rotate(1deg); } 40% { transform: translate(-9px, 5px); } 55% { transform: translate(7px, -4px); } 70% { transform: translate(-4px, 2px); } 85% { transform: translate(2px, -1px); } }
+
+.duel-flash { animation: duel-flash 0.35s ease-out forwards; mix-blend-mode: screen; }
+@keyframes duel-flash { from { opacity: 0.85; } to { opacity: 0; } }
+
+.onoma-pop { animation: onoma-pop 0.9s ease-out forwards; transform-origin: center; }
+@keyframes onoma-pop {
+  0% { transform: scale(0.2) rotate(var(--rot)); opacity: 0; }
+  15% { transform: scale(1.25) rotate(var(--rot)); opacity: 1; }
+  30% { transform: scale(1) rotate(var(--rot)); }
+  80% { transform: scale(1.05) rotate(var(--rot)); opacity: 1; }
+  100% { transform: scale(1.15) translateY(-12px) rotate(var(--rot)); opacity: 0; }
+}
+
+.encounter-banner { animation: banner-life 1.8s ease-in-out forwards; }
+.encounter-stripe {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0 -10%;
+  padding: 6px 0 8px;
+  transform: rotate(-4deg);
+  background: repeating-linear-gradient(135deg, #f59e0b 0 14px, #fbbf24 14px 28px);
+  border-top: 4px solid #090d16;
+  border-bottom: 4px solid #090d16;
+  box-shadow: 0 6px 0 #0009;
+}
+@keyframes banner-life {
+  0% { transform: translateX(-110%); }
+  15% { transform: translateX(0); }
+  80% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(110%); opacity: 0; }
+}
+.duel-flash.soft { animation-name: duel-flash-soft; }
+@keyframes duel-flash-soft { from { opacity: 0.4; } to { opacity: 0; } }

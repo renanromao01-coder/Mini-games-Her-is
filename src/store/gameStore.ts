@@ -13,6 +13,12 @@ export interface SaveState {
   difficulty: DifficultyId;
   muted: boolean;
   highScores: Record<GameModeId, number>;
+  vibrate: boolean;
+  duelBest: number; // recorde do Duelo Infinito
+  duelWins: number; // campanhas do Duelo vencidas
+  duelAlbum: string[]; // encontros temáticos descobertos
+  duelGems: number; // Joias do Infinito (0 a 5)
+  duelHideTypes: boolean;
 }
 
 export interface CapsuleResult {
@@ -36,12 +42,27 @@ const DEFAULT_SAVE: SaveState = {
     battle_push: 0,
     slingshot: 0,
   },
+  vibrate: true,
+  duelBest: 0,
+  duelWins: 0,
+  duelAlbum: [],
+  duelGems: 0,
+  duelHideTypes: false,
 };
+
+const freshSave = (): SaveState => ({
+  ...DEFAULT_SAVE,
+  levels: { ...DEFAULT_SAVE.levels },
+  highScores: { ...DEFAULT_SAVE.highScores },
+  duelAlbum: [],
+});
+
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
 
 export function loadSaveState(): SaveState {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return { ...DEFAULT_SAVE, levels: { ...DEFAULT_SAVE.levels }, highScores: { ...DEFAULT_SAVE.highScores } };
+    if (!raw) return freshSave();
     const parsed = JSON.parse(raw) as Partial<SaveState>;
     const unlocked = Array.isArray(parsed.unlocked) && parsed.unlocked.length > 0
       ? parsed.unlocked.filter((id) => Boolean(CHARACTER_MAP[id]))
@@ -64,9 +85,15 @@ export function loadSaveState(): SaveState {
         ...DEFAULT_SAVE.highScores,
         ...(parsed.highScores || {}),
       },
+      vibrate: parsed.vibrate !== false,
+      duelBest: num(parsed.duelBest),
+      duelWins: num(parsed.duelWins),
+      duelAlbum: Array.isArray(parsed.duelAlbum) ? parsed.duelAlbum.filter((x) => typeof x === 'string') : [],
+      duelGems: Math.min(5, num(parsed.duelGems)),
+      duelHideTypes: Boolean(parsed.duelHideTypes),
     };
   } catch {
-    return { ...DEFAULT_SAVE, levels: { ...DEFAULT_SAVE.levels }, highScores: { ...DEFAULT_SAVE.highScores } };
+    return freshSave();
   }
 }
 

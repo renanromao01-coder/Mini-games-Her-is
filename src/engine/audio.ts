@@ -337,6 +337,115 @@ class ArcadeAudioEngine {
     osc.stop(now + 0.08);
   }
 
+  // ===================== DUELO: sons de golpe =====================
+
+  private tone(
+    ctx: AudioContext,
+    type: OscillatorType,
+    f0: number,
+    f1: number,
+    start: number,
+    dur: number,
+    vol: number,
+  ) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, start);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), start + dur);
+    gain.gain.setValueAtTime(vol, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  }
+
+  /** Zumbido subindo enquanto a carta vencedora junta energia. */
+  public playStrikeCharge() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.tone(ctx, 'sawtooth', 140, 620, now, 0.32, 0.07);
+    this.tone(ctx, 'sine', 280, 1240, now, 0.32, 0.05);
+  }
+
+  /** Som do golpe saindo da carta, conforme o tipo de golpe. */
+  public playStrikeLaunch(kind: string) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    switch (kind) {
+      case 'beam':
+        this.tone(ctx, 'sawtooth', 900, 600, now, 0.45, 0.09);
+        this.tone(ctx, 'square', 1800, 1500, now, 0.45, 0.03);
+        break;
+      case 'bolt':
+      case 'sky':
+        this.noiseBurst(ctx, now, 0.3, 0.2, 5200);
+        this.tone(ctx, 'square', 1400, 90, now, 0.28, 0.07);
+        break;
+      case 'breath':
+        this.noiseBurst(ctx, now, 0.5, 0.18, 1400);
+        break;
+      case 'slash':
+        this.tone(ctx, 'square', 2400, 500, now, 0.12, 0.06);
+        this.noiseBurst(ctx, now, 0.1, 0.12, 6000);
+        break;
+      case 'snap':
+        this.tone(ctx, 'square', 2600, 2200, now, 0.05, 0.12);
+        break;
+      case 'quake':
+        this.tone(ctx, 'triangle', 90, 30, now, 0.5, 0.3);
+        this.noiseBurst(ctx, now, 0.45, 0.2, 300);
+        break;
+      default:
+        // punch / projectile: assobio rápido
+        this.tone(ctx, 'sine', 500, 1500, now, 0.18, 0.08);
+        this.noiseBurst(ctx, now, 0.16, 0.08, 2600);
+    }
+  }
+
+  /** Impacto forte: estalo grave + ruído. */
+  public playStrikeImpact(heavy = 1) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.tone(ctx, 'triangle', 190, 32, now, 0.32, 0.34 * heavy);
+    this.tone(ctx, 'square', 120, 40, now, 0.12, 0.12 * heavy);
+    this.noiseBurst(ctx, now, 0.22, 0.26 * heavy, 900);
+  }
+
+  /** Assobio caindo: a carta perdedora sai voando. */
+  public playCardFlyOff() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.tone(ctx, 'sine', 1300, 180, now, 0.55, 0.07);
+  }
+
+  public playCorrect() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [659.25, 987.77].forEach((f, i) => this.tone(ctx, 'square', f, f, now + i * 0.09, 0.16, 0.09));
+  }
+
+  public playWrong() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.tone(ctx, 'sawtooth', 220, 110, now, 0.35, 0.1);
+  }
+
+  /** Faixa de encontro temático entrando. */
+  public playEncounterSting() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.noiseBurst(ctx, now, 0.25, 0.12, 3000);
+    [392, 523.25, 783.99].forEach((f, i) => this.tone(ctx, 'square', f, f, now + 0.05 + i * 0.07, 0.2, 0.08));
+  }
+
   public playGameOver() {
     const ctx = this.ensureContext();
     if (!ctx) return;

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Coins,
   Volume2,
@@ -12,6 +12,9 @@ import {
   Crosshair,
   Compass,
   Hand,
+  Vibrate,
+  VibrateOff,
+  Layers,
 } from 'lucide-react';
 import {
   CHARACTERS,
@@ -42,8 +45,9 @@ import { TowerDefenseMode } from './modes/TowerDefenseMode';
 import { BulletHeavenMode } from './modes/BulletHeavenMode';
 import { BattlePushMode } from './modes/BattlePushMode';
 import { SlingshotMode } from './modes/SlingshotMode';
+import { DuelMode, DuelRunResult } from './modes/DuelMode';
 
-type Screen = 'hub' | 'gallery' | GameModeId;
+type Screen = 'hub' | 'gallery' | 'duel' | GameModeId;
 
 const MODE_ICONS: Record<GameModeId, React.ReactNode> = {
   tap_smash: <Hand className="h-5 w-5" />,
@@ -57,6 +61,8 @@ export default function App() {
   const [save, setSave] = useState<SaveState>(() => loadSaveState());
   const [screen, setScreen] = useState<Screen>('hub');
   const [capsuleOpen, setCapsuleOpen] = useState(false);
+  const saveRef = useRef(save);
+  saveRef.current = save;
 
   // Sync audio mute + preload hybrid assets on boot
   useEffect(() => {
@@ -118,6 +124,41 @@ export default function App() {
     }));
   }, []);
 
+  // Callbacks do Duelo: estáveis pelo mesmo motivo do handleFinishRun.
+  const handleDuelEnd = useCallback((r: DuelRunResult) => {
+    setSave((prev) => ({
+      ...prev,
+      coins: prev.coins + r.coins,
+      duelBest: r.sub === 'endless' ? Math.max(prev.duelBest, r.defeated) : prev.duelBest,
+      duelWins: prev.duelWins + (r.won ? 1 : 0),
+    }));
+  }, []);
+
+  const handleDuelDiscover = useCallback((id: string) => {
+    setSave((prev) => (prev.duelAlbum.includes(id) ? prev : { ...prev, duelAlbum: [...prev.duelAlbum, id] }));
+  }, []);
+
+  // Junta uma Joia do Infinito; devolve true quando completa as 6 (e zera).
+  const handleDuelGem = useCallback(() => {
+    const done = saveRef.current.duelGems + 1 >= 6;
+    setSave((prev) => ({ ...prev, duelGems: done ? 0 : Math.min(5, prev.duelGems + 1) }));
+    return done;
+  }, []);
+
+  const handleToggleVibrate = () => {
+    setSave((prev) => {
+      const next = !prev.vibrate;
+      if (next) {
+        try {
+          navigator.vibrate?.(60);
+        } catch {
+          // sem vibração
+        }
+      }
+      return { ...prev, vibrate: next };
+    });
+  };
+
   const launchMode = (mode: GameModeId) => {
     audioEngine.playCharacterSound(activeChar.id, 'spawn');
     setScreen(mode);
@@ -158,6 +199,14 @@ export default function App() {
                   <Coins className="h-4 w-4 text-amber-400" />
                   <span>{save.coins}</span>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleToggleVibrate}
+                  aria-label={save.vibrate ? 'Desligar vibração' : 'Ligar vibração'}
+                  className="arcade-btn flex h-10 w-10 items-center justify-center rounded-lg bg-[#1e293b] text-slate-100"
+                >
+                  {save.vibrate ? <Vibrate className="h-4 w-4 text-cyan-300" /> : <VibrateOff className="h-4 w-4 text-rose-400" />}
+                </button>
                 <button
                   type="button"
                   onClick={handleToggleMute}
@@ -263,6 +312,36 @@ export default function App() {
                 </div>
               </section>
 
+              {/* Duelo de Cartas */}
+              <section className="mt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.playUiClick();
+                    setScreen('duel');
+                  }}
+                  className="arcade-btn duel-bg relative flex w-full items-center gap-3 overflow-hidden rounded-xl p-3 text-left"
+                >
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border-3 border-[#090d16] bg-amber-400 text-slate-950">
+                    <Layers className="h-7 w-7" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="duel-title text-2xl leading-none text-amber-300">DUELO DE CARTAS</div>
+                    <p className="mt-0.5 text-[11px] font-semibold text-slate-200">Pedra, papel e tesoura: quem vence?</p>
+                    <div className="mt-1 flex gap-3 text-[10px] font-bold text-slate-400 tabular-nums">
+                      <span>Campanha · Infinito</span>
+                      {save.duelBest > 0 && (
+                        <span className="flex items-center gap-1 text-cyan-300">
+                          <Trophy className="h-3 w-3" />
+                          {save.duelBest}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <Play className="h-4 w-4 shrink-0 text-slate-300" />
+                </button>
+              </section>
+
               {/* 5 Playable Touch Modes */}
               <section className="mt-4">
                 <div className="mb-2 flex items-center justify-between px-0.5">
@@ -344,6 +423,21 @@ export default function App() {
         {screen === 'bullet_heaven' && <BulletHeavenMode {...modeCommonProps} />}
         {screen === 'battle_push' && <BattlePushMode {...modeCommonProps} />}
         {screen === 'slingshot' && <SlingshotMode {...modeCommonProps} />}
+        {screen === 'duel' && (
+          <DuelMode
+            difficulty={save.difficulty}
+            hideTypes={save.duelHideTypes}
+            vibrate={save.vibrate}
+            best={save.duelBest}
+            album={save.duelAlbum}
+            gems={save.duelGems}
+            onToggleHideTypes={() => setSave((prev) => ({ ...prev, duelHideTypes: !prev.duelHideTypes }))}
+            onDiscover={handleDuelDiscover}
+            onGem={handleDuelGem}
+            onRunEnd={handleDuelEnd}
+            onExit={modeCommonProps.onExit}
+          />
+        )}
 
         {capsuleOpen && (
           <CapsuleModal
