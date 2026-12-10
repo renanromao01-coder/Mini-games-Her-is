@@ -59,6 +59,14 @@ function shapePath(shape: BurstShape, rand: () => number): string {
   return `M${pts.join(' L')} Z`;
 }
 
+/** Cinza/sem cor fica apagado no balão: troca por vermelho-quadrinho. */
+function isGray(hex: string) {
+  const h = hex.replace('#', '');
+  if (h.length < 6) return false;
+  const v = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  return Math.max(...v) - Math.min(...v) < 40;
+}
+
 function luminance(hex: string) {
   const h = hex.replace('#', '');
   if (h.length < 6) return 0.5;
@@ -93,7 +101,7 @@ export const ComicBurst: React.FC<ComicBurstProps> = ({ word, color, shape = 'bu
 
   // Palavra: cor do golpe com brilho; se a cor for escura demais, usa vermelho-quadrinho.
   const lum = luminance(color);
-  const textColor = lum < 0.18 ? '#ef4444' : lum > 0.62 ? '#f97316' : color;
+  const textColor = lum < 0.18 || isGray(color) ? '#ef4444' : lum > 0.62 ? '#f97316' : color;
   const letters = Array.from(word);
   const fontSize = (letters.length > 10 ? 22 : letters.length > 6 ? 28 : 38) * scale;
   const id = useMemo(() => `cb${Math.floor(Math.random() * 1e9)}`, []);

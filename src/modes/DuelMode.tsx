@@ -144,7 +144,8 @@ export const DuelMode: React.FC<DuelModeProps> = ({
   const [run, setRun] = useState<Run>(() => freshRun('campaign', rules.lives));
   const [pending, setPending] = useState<Pending | null>(null);
   const [banner, setBanner] = useState<{ title: string; key: number } | null>(null);
-  const [impact, setImpact] = useState<{ word: string; color: string; shape: BurstShape; x: number; y: number; rot: number; key: number } | null>(null);
+  // onCard: o balão fica preso na carta perdedora e sai de cena junto com ela
+  const [impact, setImpact] = useState<{ word: string; color: string; shape: BurstShape; x: number; y: number; rot: number; key: number; onCard?: 0 | 1 } | null>(null);
   const [hitClass, setHitClass] = useState<string>('');
   const [exitClass, setExitClass] = useState<string>('');
   const [shake, setShake] = useState<{ cls: string; key: number } | null>(null);
@@ -303,9 +304,9 @@ export const DuelMode: React.FC<DuelModeProps> = ({
           word: strike!.word,
           color: strike!.color,
           shape: burstShapeFor(strike!.kind),
-          // mantém o balão inteiro dentro da arena
-          x: Math.max(118, Math.min(arena.clientWidth - 118, centers[loser].x)),
-          y: centers[loser].y - centers[loser].h * 0.15,
+          onCard: loser,
+          x: centers[loser].w / 2,
+          y: centers[loser].h * 0.4,
           rot: (Math.random() - 0.5) * 24,
           key: now,
         });
@@ -481,6 +482,18 @@ export const DuelMode: React.FC<DuelModeProps> = ({
             ].join(' ');
             return (
               <div key={slot.key} ref={cardRefs[i]} className={`duel-card-wrap ${cls}`}>
+                {impact && impact.onCard === i && (
+                  <ComicBurst
+                    key={impact.key}
+                    word={impact.word}
+                    color={impact.color}
+                    shape={impact.shape}
+                    x={impact.x}
+                    y={impact.y}
+                    rot={impact.rot}
+                    scale={0.85}
+                  />
+                )}
                 <DuelCardView
                   card={card}
                   revealed={revealed}
@@ -498,7 +511,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
         </div>
 
         <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 z-20" />
-        {impact && (
+        {impact && impact.onCard === undefined && (
           <ComicBurst key={impact.key} word={impact.word} color={impact.color} shape={impact.shape} x={impact.x} y={impact.y} rot={impact.rot} />
         )}
         {flash && (

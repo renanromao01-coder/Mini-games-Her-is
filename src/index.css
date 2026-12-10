@@ -367,3 +367,5 @@
   to { transform: translateY(0) scale(1) rotate(var(--tilt)); opacity: 1; }
 }
 .cutin-word-wrap > .comic-burst { left: 50% !important; top: 50% !important; animation-delay: calc(var(--ms) * 0.3); animation-fill-mode: both; }
+.duel-card-wrap { position: relative; }
+.duel-card-wrap > .comic-burst { z-index: 40; }
