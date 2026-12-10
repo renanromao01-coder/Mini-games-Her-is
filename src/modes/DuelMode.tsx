@@ -21,7 +21,8 @@ import { audioEngine } from '../engine/audio';
 import { CHARGE_END, IMPACT, STRIKE_END, StrikeAnimator } from '../engine/strikeFx';
 import { CharacterPortrait } from '../components/CharacterPortrait';
 import { cardArtUrl, hasCardArt } from '../data/cardArt';
-import { HenchmanArt, Onomatopoeia, RpsIcon, StarsRow } from './duel/DuelArt';
+import { HenchmanArt, RpsIcon, StarsRow } from './duel/DuelArt';
+import { ComicBurst, BurstShape, burstShapeFor } from '../components/ComicBurst';
 import { ModeOverlay } from './ModeOverlay';
 
 export type DuelSub = 'campaign' | 'endless';
@@ -143,7 +144,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
   const [run, setRun] = useState<Run>(() => freshRun('campaign', rules.lives));
   const [pending, setPending] = useState<Pending | null>(null);
   const [banner, setBanner] = useState<{ title: string; key: number } | null>(null);
-  const [impact, setImpact] = useState<{ word: string; color: string; x: number; y: number; rot: number; key: number } | null>(null);
+  const [impact, setImpact] = useState<{ word: string; color: string; shape: BurstShape; x: number; y: number; rot: number; key: number } | null>(null);
   const [hitClass, setHitClass] = useState<string>('');
   const [exitClass, setExitClass] = useState<string>('');
   const [shake, setShake] = useState<{ cls: string; key: number } | null>(null);
@@ -260,7 +261,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
         audioEngine.playStrikeImpact(0.8);
         vibrateNow(vibRef.current, 60);
         setShake({ cls: 'shake-mid', key: Date.now() });
-        setImpact({ word: 'KLASH!', color: '#f8fafc', x: ar.width / 2, y: centers[0].y, rot: -8, key: Date.now() });
+        setImpact({ word: 'KLASH!', color: '#f97316', shape: 'crack', x: ar.width / 2, y: centers[0].y, rot: -8, key: Date.now() });
       }, 420);
       window.setTimeout(() => setLunge(false), 700);
       window.setTimeout(() => setPhase('result'), 1250);
@@ -301,7 +302,9 @@ export const DuelMode: React.FC<DuelModeProps> = ({
         setImpact({
           word: strike!.word,
           color: strike!.color,
-          x: centers[loser].x,
+          shape: burstShapeFor(strike!.kind),
+          // mantém o balão inteiro dentro da arena
+          x: Math.max(118, Math.min(arena.clientWidth - 118, centers[loser].x)),
           y: centers[loser].y - centers[loser].h * 0.15,
           rot: (Math.random() - 0.5) * 24,
           key: now,
@@ -496,7 +499,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
 
         <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 z-20" />
         {impact && (
-          <Onomatopoeia key={impact.key} word={impact.word} color={impact.color} x={impact.x} y={impact.y} rot={impact.rot} />
+          <ComicBurst key={impact.key} word={impact.word} color={impact.color} shape={impact.shape} x={impact.x} y={impact.y} rot={impact.rot} />
         )}
         {flash && (
           <div
