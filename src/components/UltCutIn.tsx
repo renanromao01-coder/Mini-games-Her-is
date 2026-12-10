@@ -13,6 +13,7 @@ import {
 } from '../engine/cinematic';
 import { CharacterPortrait } from './CharacterPortrait';
 import { faceArtUrl } from '../data/cardArt';
+import { ComicBurst } from './ComicBurst';
 
 export const UltCutInHost: React.FC<{ vibrate: boolean }> = ({ vibrate }) => {
   const [req, setReq] = useState<CinematicRequest | null>(null);
@@ -70,8 +71,8 @@ export const UltCutInHost: React.FC<{ vibrate: boolean }> = ({ vibrate }) => {
         </div>
       </div>
       {!short && (
-        <div className="cutin-word duel-title absolute left-1/2 top-[22%] text-[44px]" style={{ color: char.colors.accent }}>
-          {word}
+        <div className="cutin-word-wrap absolute inset-x-0 top-[8%] h-[30%]">
+          <ComicBurst word={word} color={char.colors.accent} shape="burst" x={0} y={0} rot={-10} scale={1.25} seed={req.id * 7919} />
         </div>
       )}
       <div className="cutin-flash absolute inset-0" />

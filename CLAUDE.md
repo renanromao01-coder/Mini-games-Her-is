@@ -32,7 +32,7 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
 - `public/manifest.webmanifest`: nome, tela cheia, retrato, cores, ícones.
 - `public/icons/`: ícones gerados (“VS” vermelho/azul). Trocar aqui para mudar o ícone.
 - `public/sw.js`: service worker (rede primeiro para páginas, cache primeiro para o resto; funciona offline).
-  Ao mudar arquivos importantes, aumentar a versão em `CACHE` (hoje `mvdc-v5`).
+  Ao mudar arquivos importantes, aumentar a versão em `CACHE` (hoje `mvdc-v7`).
 - `index.html`: link do manifest, meta tags de app e registro do service worker.
 
 ## Artes dos personagens (desenho animado oficial)
@@ -67,13 +67,20 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
   embute todo o `dist/` num único `_worker.js` (`scripts/mkworker.py`) e envia pela API de deployments.
   Limite: ~3 MB gzip no plano grátis.
 
-## Ideias de melhoria (pendentes)
+## Ideias de melhoria (pendentes para a próxima atualização)
+- Versão publicada em 10/12/2026: Duelo de Cartas, cut-scene do especial, onomatopeias de quadrinho,
+  artes de desenho animado e tutoriais. Depois disso (ainda não publicado): as artes passaram a valer SÓ
+  nas cartas do Duelo e na cut-scene (agora com recorte do rosto); hub e galeria voltaram aos retratos.
+- Tutoriais (`src/components/Tutorial.tsx`): abrem na primeira vez de cada modo e pelo botão "?"/"Como jogar".
 - Artes: trocar por imagens maiores/de fundo limpo quando houver (várias são quadros de episódio; rostos
   do Capitão, Destino e Mulher-Maravilha vêm de recortes de ~100 px); variações por tipo
   (`public/art/<id>__<tipo>.webp`) ainda não foram feitas;
   faltam capangas Simbionte, Acólito, capanga do Duende, guarda de Kahndaq e mercenário.
 - Passivas, classes e carga do especial diferente por personagem nos 5 modos; dificuldade Insano com
   comportamentos novos (inimigos de elite, chefes com fases, mutadores, nota S/A/B/C).
+- Melhorar arte e animações dos 5 modos arcade (impacto nos golpes, cenários, sprites maiores).
+- Novos modos sugeridos: Resgate (salvar civis, sem inimigos) e Desafio dos Chefões.
+- Duelo: capangas com variações de tipo, chefe final na Campanha.
 - Modo simplificado: dificuldade Fácil fixa, sem textos longos.
 - Remover dependências não usadas (`@google/genai`, `express`, `dotenv`).
 - Branch de trabalho: `claude/focused-brown-13oppv` (a `main` ainda está vazia).

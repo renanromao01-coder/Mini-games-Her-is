@@ -19,8 +19,9 @@ import {
 } from '../data/duel';
 import { audioEngine } from '../engine/audio';
 import { CHARGE_END, IMPACT, STRIKE_END, StrikeAnimator } from '../engine/strikeFx';
-import { Onomatopoeia, RpsIcon, StarsRow } from './duel/DuelArt';
+import { RpsIcon, StarsRow } from './duel/DuelArt';
 import { CardArt } from './duel/CardArt';
+import { ComicBurst, BurstShape, burstShapeFor } from '../components/ComicBurst';
 import { ModeOverlay } from './ModeOverlay';
 
 export type DuelSub = 'campaign' | 'endless';
@@ -44,6 +45,7 @@ interface DuelModeProps {
   onGem: () => boolean; // true quando completou as 6 joias
   onRunEnd: (r: DuelRunResult) => void;
   onExit: () => void;
+  onHowTo: () => void;
 }
 
 const ENTER_ANIMS = ['enter-slide', 'enter-drop', 'enter-spin', 'enter-flip', 'enter-zoom'];
@@ -135,6 +137,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
   onGem,
   onRunEnd,
   onExit,
+  onHowTo,
 }) => {
   const diff = DIFFICULTY_MAP[difficulty];
   const rules = DUEL_DIFFICULTY[difficulty] || DUEL_DIFFICULTY.normal;
@@ -142,7 +145,8 @@ export const DuelMode: React.FC<DuelModeProps> = ({
   const [run, setRun] = useState<Run>(() => freshRun('campaign', rules.lives));
   const [pending, setPending] = useState<Pending | null>(null);
   const [banner, setBanner] = useState<{ title: string; key: number } | null>(null);
-  const [impact, setImpact] = useState<{ word: string; color: string; x: number; y: number; rot: number; key: number } | null>(null);
+  // onCard: o balão fica preso na carta perdedora e sai de cena junto com ela
+  const [impact, setImpact] = useState<{ word: string; color: string; shape: BurstShape; x: number; y: number; rot: number; key: number; onCard?: 0 | 1 } | null>(null);
   const [hitClass, setHitClass] = useState<string>('');
   const [exitClass, setExitClass] = useState<string>('');
   const [shake, setShake] = useState<{ cls: string; key: number } | null>(null);
@@ -259,7 +263,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
         audioEngine.playStrikeImpact(0.8);
         vibrateNow(vibRef.current, 60);
         setShake({ cls: 'shake-mid', key: Date.now() });
-        setImpact({ word: 'KLASH!', color: '#f8fafc', x: ar.width / 2, y: centers[0].y, rot: -8, key: Date.now() });
+        setImpact({ word: 'KLASH!', color: '#f97316', shape: 'crack', x: ar.width / 2, y: centers[0].y, rot: -8, key: Date.now() });
       }, 420);
       window.setTimeout(() => setLunge(false), 700);
       window.setTimeout(() => setPhase('result'), 1250);
@@ -300,8 +304,10 @@ export const DuelMode: React.FC<DuelModeProps> = ({
         setImpact({
           word: strike!.word,
           color: strike!.color,
-          x: centers[loser].x,
-          y: centers[loser].y - centers[loser].h * 0.15,
+          shape: burstShapeFor(strike!.kind),
+          onCard: loser,
+          x: centers[loser].w / 2,
+          y: centers[loser].h * 0.4,
           rot: (Math.random() - 0.5) * 24,
           key: now,
         });
@@ -405,6 +411,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
         }}
         onStart={startRun}
         onExit={onExit}
+        onHowTo={onHowTo}
       />
     );
   }
@@ -477,6 +484,18 @@ export const DuelMode: React.FC<DuelModeProps> = ({
             ].join(' ');
             return (
               <div key={slot.key} ref={cardRefs[i]} className={`duel-card-wrap ${cls}`}>
+                {impact && impact.onCard === i && (
+                  <ComicBurst
+                    key={impact.key}
+                    word={impact.word}
+                    color={impact.color}
+                    shape={impact.shape}
+                    x={impact.x}
+                    y={impact.y}
+                    rot={impact.rot}
+                    scale={0.85}
+                  />
+                )}
                 <DuelCardView
                   card={card}
                   revealed={revealed}
@@ -494,8 +513,8 @@ export const DuelMode: React.FC<DuelModeProps> = ({
         </div>
 
         <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 z-20" />
-        {impact && (
-          <Onomatopoeia key={impact.key} word={impact.word} color={impact.color} x={impact.x} y={impact.y} rot={impact.rot} />
+        {impact && impact.onCard === undefined && (
+          <ComicBurst key={impact.key} word={impact.word} color={impact.color} shape={impact.shape} x={impact.x} y={impact.y} rot={impact.rot} />
         )}
         {flash && (
           <div
@@ -741,7 +760,8 @@ const DuelMenu: React.FC<{
   onToggleHideTypes: () => void;
   onStart: (sub: DuelSub) => void;
   onExit: () => void;
-}> = ({ difficultyLabel, difficultyColor, target, lives, best, album, gems, hideTypes, showAlbum, onShowAlbum, onToggleHideTypes, onStart, onExit }) => {
+  onHowTo: () => void;
+}> = ({ onHowTo, difficultyLabel, difficultyColor, target, lives, best, album, gems, hideTypes, showAlbum, onShowAlbum, onToggleHideTypes, onStart, onExit }) => {
   const found = ALBUM_ENCOUNTERS.filter((e) => album.includes(e.id)).length;
   return (
     <div className="duel-bg relative flex h-full w-full flex-col">
@@ -754,12 +774,22 @@ const DuelMenu: React.FC<{
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <div>
+        <div className="flex-1">
           <h1 className="duel-title text-2xl leading-none text-amber-300">DUELO DE CARTAS</h1>
           <div className="text-[11px] font-bold" style={{ color: difficultyColor }}>
             Dificuldade {difficultyLabel} · {lives} vidas
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            audioEngine.playUiClick();
+            onHowTo();
+          }}
+          className="arcade-btn rounded-lg bg-cyan-400 px-2.5 py-2 text-[11px] font-extrabold text-slate-950"
+        >
+          COMO JOGAR
+        </button>
       </header>
 
       <div className="scrollable-y arcade-scroll flex-1 overflow-y-auto px-3 py-3">

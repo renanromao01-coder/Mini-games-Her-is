@@ -47,6 +47,7 @@ import { BattlePushMode } from './modes/BattlePushMode';
 import { SlingshotMode } from './modes/SlingshotMode';
 import { DuelMode, DuelRunResult } from './modes/DuelMode';
 import { UltCutInHost } from './components/UltCutIn';
+import { TutorialId, TutorialOverlay } from './components/Tutorial';
 
 type Screen = 'hub' | 'gallery' | 'duel' | GameModeId;
 
@@ -62,6 +63,8 @@ export default function App() {
   const [save, setSave] = useState<SaveState>(() => loadSaveState());
   const [screen, setScreen] = useState<Screen>('hub');
   const [capsuleOpen, setCapsuleOpen] = useState(false);
+  // Tutorial aberto: { id, then } — then = modo que abre ao fechar (primeira vez)
+  const [tutorial, setTutorial] = useState<{ id: TutorialId; then?: Screen } | null>(null);
   const saveRef = useRef(save);
   saveRef.current = save;
 
@@ -162,7 +165,19 @@ export default function App() {
 
   const launchMode = (mode: GameModeId) => {
     audioEngine.playCharacterSound(activeChar.id, 'spawn');
+    if (!save.tutorialsSeen.includes(mode)) {
+      setTutorial({ id: mode, then: mode });
+      return;
+    }
     setScreen(mode);
+  };
+
+  const closeTutorial = () => {
+    if (!tutorial) return;
+    const { id, then } = tutorial;
+    setSave((prev) => (prev.tutorialsSeen.includes(id) ? prev : { ...prev, tutorialsSeen: [...prev.tutorialsSeen, id] }));
+    setTutorial(null);
+    if (then) setScreen(then);
   };
 
   const modeCommonProps = {
@@ -319,7 +334,8 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     audioEngine.playUiClick();
-                    setScreen('duel');
+                    if (!save.tutorialsSeen.includes('duel')) setTutorial({ id: 'duel', then: 'duel' });
+                    else setScreen('duel');
                   }}
                   className="arcade-btn duel-bg relative flex w-full items-center gap-3 overflow-hidden rounded-xl p-3 text-left"
                 >
@@ -358,11 +374,11 @@ export default function App() {
                   {GAME_MODES.map((mode) => {
                     const best = save.highScores[mode.id] || 0;
                     return (
+                      <div key={mode.id} className="relative">
                       <button
-                        key={mode.id}
                         type="button"
                         onClick={() => launchMode(mode.id)}
-                        className="arcade-btn flex w-full items-center gap-3 rounded-xl bg-[#151f38] p-3 text-left hover:bg-[#1c294a]"
+                        className="arcade-btn flex w-full items-center gap-3 rounded-xl bg-[#151f38] p-3 pr-12 text-left hover:bg-[#1c294a]"
                       >
                         <div
                           className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border-3 border-[#090d16] text-slate-950"
@@ -400,6 +416,18 @@ export default function App() {
 
                         <Play className="h-4 w-4 shrink-0 text-slate-300" />
                       </button>
+                      <button
+                        type="button"
+                        aria-label={`Como jogar ${mode.title}`}
+                        onClick={() => {
+                          audioEngine.playUiClick();
+                          setTutorial({ id: mode.id });
+                        }}
+                        className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#090d16] bg-cyan-400 font-extrabold text-slate-950"
+                      >
+                        ?
+                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -437,10 +465,13 @@ export default function App() {
             onGem={handleDuelGem}
             onRunEnd={handleDuelEnd}
             onExit={modeCommonProps.onExit}
+            onHowTo={() => setTutorial({ id: 'duel' })}
           />
         )}
 
         <UltCutInHost vibrate={save.vibrate} />
+
+        {tutorial && <TutorialOverlay id={tutorial.id} onClose={closeTutorial} />}
 
         {capsuleOpen && (
           <CapsuleModal
