@@ -46,6 +46,7 @@ interface DuelModeProps {
   onGem: () => boolean; // true quando completou as 6 joias
   onRunEnd: (r: DuelRunResult) => void;
   onExit: () => void;
+  onHowTo: () => void;
 }
 
 const ENTER_ANIMS = ['enter-slide', 'enter-drop', 'enter-spin', 'enter-flip', 'enter-zoom'];
@@ -137,6 +138,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
   onGem,
   onRunEnd,
   onExit,
+  onHowTo,
 }) => {
   const diff = DIFFICULTY_MAP[difficulty];
   const rules = DUEL_DIFFICULTY[difficulty] || DUEL_DIFFICULTY.normal;
@@ -410,6 +412,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
         }}
         onStart={startRun}
         onExit={onExit}
+        onHowTo={onHowTo}
       />
     );
   }
@@ -765,7 +768,8 @@ const DuelMenu: React.FC<{
   onToggleHideTypes: () => void;
   onStart: (sub: DuelSub) => void;
   onExit: () => void;
-}> = ({ difficultyLabel, difficultyColor, target, lives, best, album, gems, hideTypes, showAlbum, onShowAlbum, onToggleHideTypes, onStart, onExit }) => {
+  onHowTo: () => void;
+}> = ({ onHowTo, difficultyLabel, difficultyColor, target, lives, best, album, gems, hideTypes, showAlbum, onShowAlbum, onToggleHideTypes, onStart, onExit }) => {
   const found = ALBUM_ENCOUNTERS.filter((e) => album.includes(e.id)).length;
   return (
     <div className="duel-bg relative flex h-full w-full flex-col">
@@ -778,12 +782,22 @@ const DuelMenu: React.FC<{
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <div>
+        <div className="flex-1">
           <h1 className="duel-title text-2xl leading-none text-amber-300">DUELO DE CARTAS</h1>
           <div className="text-[11px] font-bold" style={{ color: difficultyColor }}>
             Dificuldade {difficultyLabel} · {lives} vidas
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            audioEngine.playUiClick();
+            onHowTo();
+          }}
+          className="arcade-btn rounded-lg bg-cyan-400 px-2.5 py-2 text-[11px] font-extrabold text-slate-950"
+        >
+          COMO JOGAR
+        </button>
       </header>
 
       <div className="scrollable-y arcade-scroll flex-1 overflow-y-auto px-3 py-3">

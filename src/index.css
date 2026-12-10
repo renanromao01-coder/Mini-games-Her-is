@@ -369,3 +369,8 @@
 .cutin-word-wrap > .comic-burst { left: 50% !important; top: 50% !important; animation-delay: calc(var(--ms) * 0.3); animation-fill-mode: both; }
 .duel-card-wrap { position: relative; }
 .duel-card-wrap > .comic-burst { z-index: 40; }
+
+/* Tutorial */
+.tut-step { animation: tut-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes tut-in { from { transform: translateX(30px) scale(0.9); opacity: 0; } }
+.tut-glow { box-shadow: 0 0 0 3px #090d16, 0 0 22px #fde047; animation: card-idle 1.6s ease-in-out infinite; }

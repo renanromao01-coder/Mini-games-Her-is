@@ -19,6 +19,7 @@ export interface SaveState {
   duelAlbum: string[]; // encontros temáticos descobertos
   duelGems: number; // Joias do Infinito (0 a 5)
   duelHideTypes: boolean;
+  tutorialsSeen: string[]; // modos cujo tutorial já foi visto
 }
 
 export interface CapsuleResult {
@@ -48,6 +49,7 @@ const DEFAULT_SAVE: SaveState = {
   duelAlbum: [],
   duelGems: 0,
   duelHideTypes: false,
+  tutorialsSeen: [],
 };
 
 const freshSave = (): SaveState => ({
@@ -55,6 +57,7 @@ const freshSave = (): SaveState => ({
   levels: { ...DEFAULT_SAVE.levels },
   highScores: { ...DEFAULT_SAVE.highScores },
   duelAlbum: [],
+  tutorialsSeen: [],
 });
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
@@ -91,6 +94,7 @@ export function loadSaveState(): SaveState {
       duelAlbum: Array.isArray(parsed.duelAlbum) ? parsed.duelAlbum.filter((x) => typeof x === 'string') : [],
       duelGems: Math.min(5, num(parsed.duelGems)),
       duelHideTypes: Boolean(parsed.duelHideTypes),
+      tutorialsSeen: Array.isArray(parsed.tutorialsSeen) ? parsed.tutorialsSeen.filter((x) => typeof x === 'string') : [],
     };
   } catch {
     return freshSave();
