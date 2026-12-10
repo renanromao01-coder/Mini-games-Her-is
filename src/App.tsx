@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Coins,
   Volume2,
@@ -105,7 +105,10 @@ export default function App() {
     return res.result;
   };
 
-  const handleFinishRun = (mode: GameModeId, score: number, coinsEarned: number) => {
+  // Must keep the same identity across renders: every mode restarts its game loop when
+  // onFinishRun changes, and adding the coins re-renders App. Without useCallback the
+  // victory/defeat screen vanished and a new run started in a loop.
+  const handleFinishRun = useCallback((mode: GameModeId, score: number, coinsEarned: number) => {
     setSave((prev) => ({
       ...prev,
       coins: prev.coins + coinsEarned,
@@ -114,7 +117,7 @@ export default function App() {
         [mode]: Math.max(prev.highScores[mode] || 0, score),
       },
     }));
-  };
+  }, []);
 
   const launchMode = (mode: GameModeId) => {
     audioEngine.playCharacterSound(activeChar.id, 'spawn');

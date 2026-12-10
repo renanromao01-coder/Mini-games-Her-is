@@ -15,6 +15,12 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
 - `public/downloads/`: versão “pronta” do jogo para baixar pelo botão do hub.
 - Não usa a API do Gemini (`@google/genai` está no package.json mas não é usado), então não precisa de chave.
 
+## Regras importantes do código
+- `onFinishRun` (em `App.tsx`) precisa ser estável (`useCallback`): os modos reiniciam o loop do jogo quando
+  ele muda. Sem isso, a tela de vitória/derrota sumia e a partida recomeçava em loop.
+- Tela final de cada modo: `src/modes/ModeOverlay.tsx` (VITÓRIA!/DERROTA, ouro ganho em destaque, pontos).
+- `public/downloads/` é uma versão antiga pré-compilada e não recebe essas correções.
+
 ## App (PWA)
 - `public/manifest.webmanifest`: nome, tela cheia, retrato, cores, ícones.
 - `public/icons/`: ícones gerados (“VS” vermelho/azul). Trocar aqui para mudar o ícone.

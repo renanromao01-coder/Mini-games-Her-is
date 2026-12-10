@@ -1,5 +1,5 @@
 // Service worker: lets the game install as an app and open offline.
-const CACHE = 'mvdc-v1';
+const CACHE = 'mvdc-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
