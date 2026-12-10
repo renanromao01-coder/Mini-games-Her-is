@@ -1,0 +1,380 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Coins,
+  Volume2,
+  VolumeX,
+  Sparkles,
+  Users,
+  Play,
+  Trophy,
+  Zap,
+  Shield,
+  Crosshair,
+  Compass,
+  Hand,
+  Download,
+} from 'lucide-react';
+import {
+  CHARACTERS,
+  CHARACTER_MAP,
+  DIFFICULTIES,
+  DifficultyId,
+  DIFFICULTY_MAP,
+  GAME_MODES,
+  GameModeId,
+  getScaledStats,
+} from './data/characters';
+import { audioEngine } from './engine/audio';
+import { prefetchAllPortraits } from './engine/portraits';
+import { getCharacterSpriteDataUrl, preloadCustomSprites } from './engine/sprites';
+import {
+  CAPSULE_COST,
+  loadSaveState,
+  persistSaveState,
+  rollMultiverseCapsule,
+  SaveState,
+  upgradeCharacter,
+} from './store/gameStore';
+import { CharacterPortrait } from './components/CharacterPortrait';
+import { CapsuleModal } from './components/CapsuleModal';
+import { GalleryView } from './components/GalleryView';
+import { TapSmashMode } from './modes/TapSmashMode';
+import { TowerDefenseMode } from './modes/TowerDefenseMode';
+import { BulletHeavenMode } from './modes/BulletHeavenMode';
+import { BattlePushMode } from './modes/BattlePushMode';
+import { SlingshotMode } from './modes/SlingshotMode';
+
+type Screen = 'hub' | 'gallery' | GameModeId;
+
+const MODE_ICONS: Record<GameModeId, React.ReactNode> = {
+  tap_smash: <Hand className="h-5 w-5" />,
+  tower_defense: <Shield className="h-5 w-5" />,
+  bullet_heaven: <Compass className="h-5 w-5" />,
+  battle_push: <Crosshair className="h-5 w-5" />,
+  slingshot: <Zap className="h-5 w-5" />,
+};
+
+export default function App() {
+  const [save, setSave] = useState<SaveState>(() => loadSaveState());
+  const [screen, setScreen] = useState<Screen>('hub');
+  const [capsuleOpen, setCapsuleOpen] = useState(false);
+
+  // Sync audio mute + preload hybrid assets on boot
+  useEffect(() => {
+    audioEngine.setMuted(save.muted);
+    preloadCustomSprites();
+    prefetchAllPortraits();
+  }, []);
+
+  useEffect(() => {
+    audioEngine.setMuted(save.muted);
+    persistSaveState(save);
+  }, [save]);
+
+  const activeChar = CHARACTER_MAP[save.activeId] || CHARACTERS[0];
+  const activeLevel = save.levels[activeChar.id] || 1;
+  const activeStats = getScaledStats(activeChar, activeLevel);
+  const currentDiff = DIFFICULTY_MAP[save.difficulty] || DIFFICULTY_MAP.normal;
+
+  const unlockedChars = useMemo(
+    () => CHARACTERS.filter((c) => save.unlocked.includes(c.id)),
+    [save.unlocked],
+  );
+
+  const handleToggleMute = () => {
+    setSave((prev) => ({ ...prev, muted: !prev.muted }));
+  };
+
+  const handleSelectActive = (charId: string) => {
+    setSave((prev) => ({ ...prev, activeId: charId }));
+  };
+
+  const handleSelectDifficulty = (difficulty: DifficultyId) => {
+    audioEngine.playUiClick();
+    setSave((prev) => ({ ...prev, difficulty }));
+  };
+
+  const handleUpgrade = (charId: string) => {
+    setSave((prev) => upgradeCharacter(prev, charId) || prev);
+  };
+
+  const handleCapsulePull = () => {
+    const res = rollMultiverseCapsule(save);
+    if (!res) return null;
+    setSave(res.nextState);
+    return res.result;
+  };
+
+  const handleFinishRun = (mode: GameModeId, score: number, coinsEarned: number) => {
+    setSave((prev) => ({
+      ...prev,
+      coins: prev.coins + coinsEarned,
+      highScores: {
+        ...prev.highScores,
+        [mode]: Math.max(prev.highScores[mode] || 0, score),
+      },
+    }));
+  };
+
+  const launchMode = (mode: GameModeId) => {
+    audioEngine.playCharacterSound(activeChar.id, 'spawn');
+    setScreen(mode);
+  };
+
+  const modeCommonProps = {
+    activeChar,
+    activeLevel,
+    unlockedChars,
+    levels: save.levels,
+    difficulty: save.difficulty,
+    onExit: () => {
+      audioEngine.playUiClick();
+      setScreen('hub');
+    },
+    onFinishRun: handleFinishRun,
+  };
+
+  return (
+    <div className="flex h-[100dvh] w-full items-center justify-center bg-[#050811] sm:p-3">
+      {/* Mobile Portrait 9:16 Cabinet Frame (100dvh full-bleed on phone, centered 9:16 on desktop) */}
+      <main className="relative flex h-full w-full max-w-[440px] flex-col overflow-hidden bg-[#0c1222] sm:h-[min(94dvh,840px)] sm:aspect-[9/16] sm:w-auto sm:rounded-2xl sm:border-4 sm:border-[#1e293b] sm:shadow-[0_0_60px_rgba(0,0,0,0.85)]">
+        {screen === 'hub' && (
+          <div className="flex h-full w-full flex-col">
+            {/* Compact Arcade Top Bar */}
+            <header className="flex items-center justify-between gap-2 border-b-3 border-[#090d16] bg-[#131b31] px-3 py-2.5">
+              <div className="min-w-0">
+                <h1 className="font-pixel arcade-text-shadow truncate text-[11px] text-amber-300">
+                  MARVEL vs DC
+                </h1>
+                <div className="text-[10px] font-bold tracking-wide text-cyan-300">
+                  MULTIVERSE ARCADE
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <div className="flex items-center gap-1.5 rounded-lg border-2 border-[#090d16] bg-[#0a0f1f] px-2.5 py-1.5 text-xs font-bold text-amber-300 tabular-nums">
+                  <Coins className="h-4 w-4 text-amber-400" />
+                  <span>{save.coins}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={save.muted ? 'Ativar som' : 'Silenciar som'}
+                  className="arcade-btn flex h-10 w-10 items-center justify-center rounded-lg bg-[#1e293b] text-slate-100"
+                >
+                  {save.muted ? <VolumeX className="h-4 w-4 text-rose-400" /> : <Volume2 className="h-4 w-4 text-cyan-300" />}
+                </button>
+              </div>
+            </header>
+
+            {/* Scrollable Hub Content */}
+            <div className="scrollable-y arcade-scroll flex-1 overflow-y-auto px-3 py-3">
+              {/* Active Hero Showcase */}
+              <section className="arcade-box rounded-xl bg-gradient-to-br from-[#192442] to-[#11182d] p-3">
+                <div className="flex items-center gap-3">
+                  <div className="relative shrink-0">
+                    <CharacterPortrait char={activeChar} className="h-20 w-20" />
+                    <img
+                      src={getCharacterSpriteDataUrl(activeChar.id)}
+                      alt={activeChar.name}
+                      className="pixel-render animate-float-pixel absolute -right-2 -bottom-2 h-11 w-11 rounded-md border-2 border-[#090d16] bg-[#0c1222] p-0.5"
+                    />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[10px] font-bold text-cyan-300">
+                      {activeChar.universe === 'marvel' ? 'Marvel' : 'DC Comics'} ·{' '}
+                      {activeChar.side === 'hero' ? 'Herói' : 'Vilão'} · Nv.{activeLevel}
+                    </div>
+                    <h2 className="mt-0.5 truncate text-base font-extrabold text-white">
+                      {activeChar.name}
+                    </h2>
+                    <div className="mt-1.5 flex items-center gap-3 text-[11px] font-bold text-slate-300 tabular-nums">
+                      <span className="text-emerald-300">HP {activeStats.hp}</span>
+                      <span className="text-rose-300">DMG {activeStats.dmg}</span>
+                      <span className="text-amber-300">VEL {activeStats.speed}</span>
+                    </div>
+                    <div className="mt-1 truncate text-[11px] text-slate-400">
+                      Ult: {activeChar.ultTitle}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Primary Progression Actions: Capsule + Gallery */}
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audioEngine.playUiClick();
+                      setCapsuleOpen(true);
+                    }}
+                    className="arcade-btn flex min-h-[46px] items-center justify-center gap-1.5 rounded-lg bg-amber-400 px-2.5 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 whitespace-nowrap"
+                  >
+                    <Sparkles className="h-4 w-4 shrink-0" />
+                    <span>CÁPSULA ({CAPSULE_COST})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audioEngine.playUiClick();
+                      setScreen('gallery');
+                    }}
+                    className="arcade-btn flex min-h-[46px] items-center justify-center gap-1.5 rounded-lg bg-[#253459] px-2.5 py-2 text-xs font-extrabold text-white hover:bg-[#2f4270] whitespace-nowrap tabular-nums"
+                  >
+                    <Users className="h-4 w-4 shrink-0 text-cyan-300" />
+                    <span>ELENCO ({save.unlocked.length}/26)</span>
+                  </button>
+                </div>
+              </section>
+
+              {/* Difficulty Selector */}
+              <section className="mt-3.5">
+                <div className="mb-1.5 flex items-center justify-between px-0.5">
+                  <span className="font-pixel text-[9px] text-slate-200">DIFICULDADE</span>
+                  <span
+                    className="text-[11px] font-bold tabular-nums"
+                    style={{ color: currentDiff.color }}
+                  >
+                    Recompensa ×{currentDiff.rewardMult.toFixed(1)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {DIFFICULTIES.map((d) => {
+                    const active = save.difficulty === d.id;
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => handleSelectDifficulty(d.id)}
+                        className={`min-h-[40px] rounded-lg border-2 px-1.5 py-1.5 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                          active
+                            ? 'border-[#090d16] text-slate-950 shadow-[0_3px_0_#090d16]'
+                            : 'border-[#090d16] bg-[#151f38] text-slate-300 hover:text-white'
+                        }`}
+                        style={active ? { backgroundColor: d.color } : undefined}
+                      >
+                        {d.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* 5 Playable Touch Modes */}
+              <section className="mt-4">
+                <div className="mb-2 flex items-center justify-between px-0.5">
+                  <h3 className="font-pixel text-[10px] text-slate-200">
+                    5 MODOS ARCADE
+                  </h3>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    Com Chefe Final
+                  </span>
+                </div>
+
+                <div className="space-y-2.5 pb-4">
+                  {GAME_MODES.map((mode) => {
+                    const best = save.highScores[mode.id] || 0;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => launchMode(mode.id)}
+                        className="arcade-btn flex w-full items-center gap-3 rounded-xl bg-[#151f38] p-3 text-left hover:bg-[#1c294a]"
+                      >
+                        <div
+                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border-3 border-[#090d16] text-slate-950"
+                          style={{ backgroundColor: mode.accent }}
+                        >
+                          {MODE_ICONS[mode.id]}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-sm font-extrabold text-white">
+                              {mode.title}
+                            </span>
+                            <span className="shrink-0 text-[10px] font-bold text-rose-400 whitespace-nowrap">
+                              {mode.bossName}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-300">
+                            {mode.subtitle}
+                          </p>
+                          <div className="mt-1 flex items-center justify-between text-[10px] font-semibold text-slate-400">
+                            <span>{mode.controls}</span>
+                            {best > 0 ? (
+                              <span className="flex items-center gap-1 text-cyan-300 tabular-nums">
+                                <Trophy className="h-3 w-3" />
+                                {best}
+                              </span>
+                            ) : (
+                              <span className="text-amber-300 tabular-nums">
+                                {mode.rewardHint} ×{currentDiff.rewardMult.toFixed(1)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <Play className="h-4 w-4 shrink-0 text-slate-300" />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Direct Standalone Downloads (hidden when opened locally via file://) */}
+                {typeof window !== 'undefined' && window.location.protocol !== 'file:' && (
+                  <div className="space-y-2 pb-4">
+                    <a
+                      href="./downloads/index.html"
+                      download="MARVEL-vs-DC-Arcade.html"
+                      onClick={() => audioEngine.playUiClick()}
+                      className="arcade-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 whitespace-nowrap"
+                    >
+                      <Download className="h-4 w-4 shrink-0" />
+                      <span>BAIXAR JOGO PRONTO (index.html)</span>
+                    </a>
+                    <a
+                      href="./downloads/marvel-vs-dc-arcade-pronto.zip"
+                      download="marvel-vs-dc-arcade-pronto.zip"
+                      onClick={() => audioEngine.playUiClick()}
+                      className="arcade-btn flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#253459] px-3 py-2 text-[11px] font-bold text-cyan-200 hover:bg-[#2f4270] whitespace-nowrap"
+                    >
+                      <Download className="h-4 w-4 shrink-0" />
+                      <span>BAIXAR ZIP PRONTO (index.html + assets)</span>
+                    </a>
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
+        )}
+
+        {screen === 'gallery' && (
+          <GalleryView
+            save={save}
+            onSelectActive={handleSelectActive}
+            onUpgrade={handleUpgrade}
+            onOpenCapsule={() => setCapsuleOpen(true)}
+            onBack={() => setScreen('hub')}
+          />
+        )}
+
+        {screen === 'tap_smash' && <TapSmashMode {...modeCommonProps} />}
+        {screen === 'tower_defense' && <TowerDefenseMode {...modeCommonProps} />}
+        {screen === 'bullet_heaven' && <BulletHeavenMode {...modeCommonProps} />}
+        {screen === 'battle_push' && <BattlePushMode {...modeCommonProps} />}
+        {screen === 'slingshot' && <SlingshotMode {...modeCommonProps} />}
+
+        {capsuleOpen && (
+          <CapsuleModal
+            coins={save.coins}
+            onPull={handleCapsulePull}
+            onEquip={handleSelectActive}
+            onClose={() => setCapsuleOpen(false)}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
