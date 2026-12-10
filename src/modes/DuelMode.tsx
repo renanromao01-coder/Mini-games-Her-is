@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Heart, Coins, Infinity as InfinityIcon, Flag, Eye, EyeOff, BookOpen } from 'lucide-react';
-import { CHARACTER_MAP, DIFFICULTY_MAP, DifficultyId } from '../data/characters';
+import { DIFFICULTY_MAP, DifficultyId } from '../data/characters';
 import {
   ALBUM_ENCOUNTERS,
   DUEL_CARDS,
@@ -19,9 +19,8 @@ import {
 } from '../data/duel';
 import { audioEngine } from '../engine/audio';
 import { CHARGE_END, IMPACT, STRIKE_END, StrikeAnimator } from '../engine/strikeFx';
-import { CharacterPortrait } from '../components/CharacterPortrait';
-import { cardArtUrl, hasCardArt } from '../data/cardArt';
-import { HenchmanArt, Onomatopoeia, RpsIcon, StarsRow } from './duel/DuelArt';
+import { Onomatopoeia, RpsIcon, StarsRow } from './duel/DuelArt';
+import { CardArt } from './duel/CardArt';
 import { ModeOverlay } from './ModeOverlay';
 
 export type DuelSub = 'campaign' | 'endless';
@@ -591,7 +590,6 @@ const DuelCardView: React.FC<{
 }> = ({ card, revealed, buff, wins, disabled, picked, stamp, onPick }) => {
   const type = revealed ? card.rps : null;
   const border = type ? RPS_COLOR[type] : '#64748b';
-  const char = card.side === 'henchman' ? null : CHARACTER_MAP[card.base];
   return (
     <button
       type="button"
@@ -611,13 +609,7 @@ const DuelCardView: React.FC<{
         className="relative mx-1.5 mt-1 aspect-[4/5] overflow-hidden rounded-lg border-2 border-[#090d16]"
         style={{ background: `linear-gradient(145deg, ${card.colors.primary}, ${card.colors.secondary})` }}
       >
-        {char ? (
-          <CharacterPortrait char={char} className="h-full w-full !border-0 !rounded-none" />
-        ) : hasCardArt(card.id) ? (
-          <img src={cardArtUrl(card.id)} alt={card.name} className="h-full w-full object-cover object-top" draggable={false} />
-        ) : (
-          <HenchmanArt card={card} />
-        )}
+        <CardArt card={card} />
         <span
           className={`absolute left-1 top-1 rounded px-1 py-[1px] text-[8px] font-extrabold ${
             card.side === 'hero' ? 'bg-sky-500 text-slate-950' : card.side === 'villain' ? 'bg-rose-600 text-white' : 'bg-slate-800 text-slate-200'

@@ -1,4 +1,5 @@
-// Cut-in estilo anime do especial: faixa diagonal na cor do personagem, retrato grande,
+// Cut-in estilo anime do especial: faixa diagonal na cor do personagem, rosto do desenho
+// animado em destaque (public/art/face; sem ele, o retrato normal),
 // nome do especial e onomatopeia. Toque para pular.
 import React, { useEffect, useMemo, useState } from 'react';
 import { DUEL_MAP } from '../data/duel';
@@ -11,6 +12,7 @@ import {
   subscribeCinematic,
 } from '../engine/cinematic';
 import { CharacterPortrait } from './CharacterPortrait';
+import { faceArtUrl } from '../data/cardArt';
 
 export const UltCutInHost: React.FC<{ vibrate: boolean }> = ({ vibrate }) => {
   const [req, setReq] = useState<CinematicRequest | null>(null);
@@ -39,19 +41,26 @@ export const UltCutInHost: React.FC<{ vibrate: boolean }> = ({ vibrate }) => {
 
   if (!req) return null;
   const { char, short } = req;
+  const face = faceArtUrl(char.id);
   const ms = short ? CINEMATIC_SHORT_MS : CINEMATIC_FULL_MS;
 
   return (
     <div
-      className={`cutin absolute inset-0 z-50 overflow-hidden ${short ? 'short' : ''}`}
+      className={`cutin absolute inset-0 z-50 overflow-hidden ${short ? 'short' : ''} ${face ? 'has-face' : ''}`}
       style={{ ['--c1' as string]: char.colors.primary, ['--c2' as string]: char.colors.secondary, ['--c3' as string]: char.colors.accent, ['--ms' as string]: `${ms}ms` }}
       onPointerDown={() => finishCinematic(req.id)}
     >
       <div className="cutin-dim absolute inset-0" />
       <div className="cutin-stripe absolute left-[-20%] right-[-20%] top-1/2">
         <div className="cutin-lines absolute inset-0" />
-        <div className="cutin-portrait absolute">
-          <CharacterPortrait char={char} className="h-full w-full !rounded-none !border-0" />
+        <div className={`cutin-portrait absolute ${face ? 'face' : ''}`}>
+          {face ? (
+            <CutInFace src={face} alt={char.name}>
+              <CharacterPortrait char={char} className="h-full w-full !rounded-none !border-0" />
+            </CutInFace>
+          ) : (
+            <CharacterPortrait char={char} className="h-full w-full !rounded-none !border-0" />
+          )}
         </div>
         <div className="cutin-text absolute">
           <div className="duel-title text-[13px] leading-none text-white/90">{char.name.toUpperCase()}</div>
@@ -68,4 +77,11 @@ export const UltCutInHost: React.FC<{ vibrate: boolean }> = ({ vibrate }) => {
       <div className="cutin-flash absolute inset-0" />
     </div>
   );
+};
+
+/** Rosto do desenho animado; se a imagem falhar, mostra o retrato normal (children). */
+const CutInFace: React.FC<{ src: string; alt: string; children: React.ReactNode }> = ({ src, alt, children }) => {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <>{children}</>;
+  return <img src={src} alt={alt} onError={() => setFailed(true)} className="h-full w-full object-cover" draggable={false} />;
 };

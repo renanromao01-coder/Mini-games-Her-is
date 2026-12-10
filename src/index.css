@@ -330,3 +330,9 @@
 }
 @keyframes cutin-flash { 0%, 88% { opacity: 0; } 93% { opacity: 0.85; } 100% { opacity: 0; } }
 .cutin.short .cutin-portrait { left: 18%; }
+/* Rosto do desenho animado em destaque (public/art/face) */
+.cutin-portrait.face { left: 20%; width: 172px; height: 172px; }
+.cutin.has-face .cutin-stripe { height: 186px; }
+.cutin.has-face .cutin-text { left: calc(20% + 180px); }
+.cutin.short .cutin-portrait.face { left: 16%; }
+.cutin.short.has-face .cutin-text { left: calc(16% + 180px); }

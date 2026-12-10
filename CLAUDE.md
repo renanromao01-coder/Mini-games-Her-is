@@ -36,9 +36,13 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
 - `index.html`: link do manifest, meta tags de app e registro do service worker.
 
 ## Artes dos personagens (desenho animado oficial)
-- `public/art/<id>.webp` (320x400, 4:5, WebP q80, ~330 KB no total). Lista em `src/data/cardArt.ts`.
-- `CharacterPortrait` usa a arte local primeiro (offline), depois a API akabab (jsDelivr), depois o sprite.
-  No Duelo, capangas com arte usam a imagem; os sem arte continuam com `HenchmanArt` (vetor).
+- Usadas SÓ nas cartas do Duelo e na cut-scene do especial. Hub, galeria e os 5 modos arcade continuam
+  com os retratos/sprites de sempre (`CharacterPortrait` não mudou).
+- `public/art/<id>.webp` (320x400, 4:5) e `public/art/face/<id>.webp` (256x256, só o rosto, para a
+  cut-scene); ~500 KB no total. Listas em `src/data/cardArt.ts`.
+- `src/modes/duel/CardArt.tsx`: arte da carta (variações `__pedra/__papel/__tesoura` usam a imagem do
+  personagem base); sem imagem cai para o retrato normal ou o `HenchmanArt` (capangas).
+- `UltCutIn` mostra o rosto grande na faixa diagonal (classe `face`/`has-face` em `index.css`).
 - Fontes (quadros/artes das séries, achados pela API MediaWiki; o dono tem autorização Marvel/DC):
   - DC: DC Animated Universe (dcau.fandom.com, traço Bruce Timm) — Superman, Batman, Mulher-Maravilha,
     Flash, Lanterna Verde (John Stewart), Aquaman, Robin (Dick Grayson, BTAS), Coringa, Darkseid, Lex Luthor,
@@ -50,6 +54,7 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
     e "Wolverine and the X-Men" (Wolverine, Ciclope, Magneto).
   - Thanos: "Avengers Assemble" (Terra-12041). Chitauri (capanga): "Ultimate Spider-Man" (Terra-12041).
   - Venom e Duende Verde: "The Spectacular Spider-Man" (Terra-26496).
+  - Rostos de Thor e Loki na cut-scene: filme animado "Hulk vs. Thor" (1920x1080, mais nítido).
   - Sem arte (vetor): capangas Simbionte, Acólito, capanga do Duende, guarda de Kahndaq, mercenário.
 
 ## Build e deploy
@@ -63,7 +68,9 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
   Limite: ~3 MB gzip no plano grátis.
 
 ## Ideias de melhoria (pendentes)
-- Artes: trocar por imagens de fundo limpo/de frente quando houver (várias são quadros de episódio);
+- Artes: trocar por imagens maiores/de fundo limpo quando houver (várias são quadros de episódio; rostos
+  do Capitão, Destino e Mulher-Maravilha vêm de recortes de ~100 px); variações por tipo
+  (`public/art/<id>__<tipo>.webp`) ainda não foram feitas;
   faltam capangas Simbionte, Acólito, capanga do Duende, guarda de Kahndaq e mercenário.
 - Passivas, classes e carga do especial diferente por personagem nos 5 modos; dificuldade Insano com
   comportamentos novos (inimigos de elite, chefes com fases, mutadores, nota S/A/B/C).
