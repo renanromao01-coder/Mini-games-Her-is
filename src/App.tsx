@@ -12,7 +12,6 @@ import {
   Crosshair,
   Compass,
   Hand,
-  Download,
 } from 'lucide-react';
 import {
   CHARACTERS,
@@ -325,29 +324,6 @@ export default function App() {
                   })}
                 </div>
 
-                {/* Direct Standalone Downloads (hidden when opened locally via file://) */}
-                {typeof window !== 'undefined' && window.location.protocol !== 'file:' && (
-                  <div className="space-y-2 pb-4">
-                    <a
-                      href="./downloads/index.html"
-                      download="MARVEL-vs-DC-Arcade.html"
-                      onClick={() => audioEngine.playUiClick()}
-                      className="arcade-btn flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 whitespace-nowrap"
-                    >
-                      <Download className="h-4 w-4 shrink-0" />
-                      <span>BAIXAR JOGO PRONTO (index.html)</span>
-                    </a>
-                    <a
-                      href="./downloads/marvel-vs-dc-arcade-pronto.zip"
-                      download="marvel-vs-dc-arcade-pronto.zip"
-                      onClick={() => audioEngine.playUiClick()}
-                      className="arcade-btn flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#253459] px-3 py-2 text-[11px] font-bold text-cyan-200 hover:bg-[#2f4270] whitespace-nowrap"
-                    >
-                      <Download className="h-4 w-4 shrink-0" />
-                      <span>BAIXAR ZIP PRONTO (index.html + assets)</span>
-                    </a>
-                  </div>
-                )}
               </section>
             </div>
           </div>

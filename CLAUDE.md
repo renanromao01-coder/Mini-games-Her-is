@@ -12,20 +12,19 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
 - `src/modes/`: os 5 modos (TapSmash, TowerDefense, BulletHeaven, BattlePush, Slingshot) + overlay e banner de chefe.
 - `src/data/characters.ts`: 26 personagens. `src/store/gameStore.ts`: save/moedas/cápsulas.
 - `src/engine/`: sprites, retratos, áudio, habilidades, efeitos.
-- `public/downloads/`: versão “pronta” do jogo para baixar pelo botão do hub.
+- Sem botões de download: foram removidos de propósito (o jogo é para criança). Não recolocar.
 - Não usa a API do Gemini (`@google/genai` está no package.json mas não é usado), então não precisa de chave.
 
 ## Regras importantes do código
 - `onFinishRun` (em `App.tsx`) precisa ser estável (`useCallback`): os modos reiniciam o loop do jogo quando
   ele muda. Sem isso, a tela de vitória/derrota sumia e a partida recomeçava em loop.
 - Tela final de cada modo: `src/modes/ModeOverlay.tsx` (VITÓRIA!/DERROTA, ouro ganho em destaque, pontos).
-- `public/downloads/` é uma versão antiga pré-compilada e não recebe essas correções.
 
 ## App (PWA)
 - `public/manifest.webmanifest`: nome, tela cheia, retrato, cores, ícones.
 - `public/icons/`: ícones gerados (“VS” vermelho/azul). Trocar aqui para mudar o ícone.
 - `public/sw.js`: service worker (rede primeiro para páginas, cache primeiro para o resto; funciona offline).
-  Ao mudar arquivos importantes, aumentar a versão em `CACHE` (`mvdc-v1` → `mvdc-v2`).
+  Ao mudar arquivos importantes, aumentar a versão em `CACHE` (hoje `mvdc-v3`).
 - `index.html`: link do manifest, meta tags de app e registro do service worker.
 
 ## Build e deploy
