@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Heart, Zap, Sparkles } from 'lucide-react';
 import { DIFFICULTY_MAP, getScaledStats, MODE_BOSSES } from '../data/characters';
 import { CombatTarget, executeCharacterUltimate } from '../engine/abilities';
+import { isCinematicPaused, playUltCinematic } from '../engine/cinematic';
 import { audioEngine } from '../engine/audio';
 import { drawCharacterSprite, getEnemySprite } from '../engine/sprites';
 import { VFXManager } from '../engine/vfx';
@@ -159,25 +160,29 @@ export const BulletHeavenMode: React.FC<ModeProps> = ({
     const s = stateRef.current;
     if (!s || s.ended || s.paused || s.ult < 100) return;
     s.ult = 0;
-    executeCharacterUltimate({
-      char: activeChar,
-      dmg: Math.round(stats.dmg * s.dmgMult),
-      width: s.width,
-      height: s.height,
-      originX: s.px,
-      originY: s.py,
-      tapCount: 1,
-      targets: s.enemies,
-      vfx: s.vfx,
-      onDamage: (target, amount, color, isCrit) => {
-        const e = target as BHEnemy;
-        e.hp -= amount;
-        e.hitFlash = 0.14;
-        s.vfx.addPopup(e.x, e.y - 10, `${amount}`, color || '#fef08a', isCrit ? 1.2 : 1);
-      },
-      onHealBase: (amt) => {
-        s.hp = Math.min(s.maxHp, s.hp + amt);
-      },
+    playUltCinematic(activeChar, () => {
+      const s = stateRef.current;
+      if (!s || s.ended) return;
+      executeCharacterUltimate({
+        char: activeChar,
+        dmg: Math.round(stats.dmg * s.dmgMult),
+        width: s.width,
+        height: s.height,
+        originX: s.px,
+        originY: s.py,
+        tapCount: 1,
+        targets: s.enemies,
+        vfx: s.vfx,
+        onDamage: (target, amount, color, isCrit) => {
+          const e = target as BHEnemy;
+          e.hp -= amount;
+          e.hitFlash = 0.14;
+          s.vfx.addPopup(e.x, e.y - 10, `${amount}`, color || '#fef08a', isCrit ? 1.2 : 1);
+        },
+        onHealBase: (amt) => {
+          s.hp = Math.min(s.maxHp, s.hp + amt);
+        },
+      });
     });
   };
 
@@ -259,6 +264,10 @@ export const BulletHeavenMode: React.FC<ModeProps> = ({
       lastTime = now;
       const s = stateRef.current;
       if (!s) return;
+      if (isCinematicPaused()) {
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
 
       const hitstopFrozen = s.vfx.update(dt);
 

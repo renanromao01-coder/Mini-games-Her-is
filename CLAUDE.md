@@ -12,7 +12,15 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
 - `src/modes/`: os 5 modos (TapSmash, TowerDefense, BulletHeaven, BattlePush, Slingshot) + overlay e banner de chefe.
 - `src/data/characters.ts`: 26 personagens. `src/store/gameStore.ts`: save/moedas/cápsulas.
 - `src/engine/`: sprites, retratos, áudio, habilidades, efeitos.
+- `src/modes/DuelMode.tsx` + `src/data/duel.ts`: modo Duelo de Cartas (pedra, papel e tesoura). 90 cartas
+  (26 personagens × 3 tipos + 12 capangas, um por vilão), 3 golpes por personagem sorteados a cada vitória,
+  encontros temáticos com álbum, Joias do Infinito, Campanha (derrotar X) e Infinito (recorde), opção de esconder tipos.
+- `src/engine/strikeFx.ts`: desenho dos golpes no canvas (soco, feixe, raio, sopro, projétil, corte, céu, rachadura, estalo).
+- `src/engine/cinematic.ts` + `src/components/UltCutIn.tsx`: cut-scene do especial. Os modos chamam
+  `playUltCinematic(char, () => ...)` e o loop do jogo fica pausado enquanto `isCinematicPaused()`.
 - Sem botões de download: foram removidos de propósito (o jogo é para criança). Não recolocar.
+- Sem emojis na interface do jogo. Ícones são desenhados (SVG/canvas) ou do lucide-react.
+- Impacto dos golpes = onomatopeia em balão + som + tremor de tela + vibração do celular (opção no hub).
 - Não usa a API do Gemini (`@google/genai` está no package.json mas não é usado), então não precisa de chave.
 
 ## Regras importantes do código
@@ -24,7 +32,7 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
 - `public/manifest.webmanifest`: nome, tela cheia, retrato, cores, ícones.
 - `public/icons/`: ícones gerados (“VS” vermelho/azul). Trocar aqui para mudar o ícone.
 - `public/sw.js`: service worker (rede primeiro para páginas, cache primeiro para o resto; funciona offline).
-  Ao mudar arquivos importantes, aumentar a versão em `CACHE` (hoje `mvdc-v3`).
+  Ao mudar arquivos importantes, aumentar a versão em `CACHE` (hoje `mvdc-v4`).
 - `index.html`: link do manifest, meta tags de app e registro do service worker.
 
 ## Build e deploy
@@ -38,6 +46,10 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
   Limite: ~3 MB gzip no plano grátis.
 
 ## Ideias de melhoria (pendentes)
+- Artes dos personagens: o usuário tem autorização para usar as imagens oficiais Marvel/DC e quer um estilo
+  animado único. Existe o ambiente "Marvel vs DC Arcade" com acesso às wikis Fandom e ao jsDelivr para buscá-las.
+- Passivas, classes e carga do especial diferente por personagem nos 5 modos; dificuldade Insano com
+  comportamentos novos (inimigos de elite, chefes com fases, mutadores, nota S/A/B/C).
 - Modo simplificado: dificuldade Fácil fixa, sem textos longos.
 - Remover dependências não usadas (`@google/genai`, `express`, `dotenv`).
 - Branch de trabalho: `claude/focused-brown-13oppv` (a `main` ainda está vazia).

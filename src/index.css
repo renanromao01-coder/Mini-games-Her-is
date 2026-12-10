@@ -259,3 +259,74 @@
 }
 .duel-flash.soft { animation-name: duel-flash-soft; }
 @keyframes duel-flash-soft { from { opacity: 0.4; } to { opacity: 0; } }
+
+/* ===================== CUT-SCENE DO ESPECIAL ===================== */
+.cutin-dim { background: rgba(5, 8, 17, 0.72); animation: cutin-fade var(--ms) ease forwards; }
+.cutin-stripe {
+  height: 168px;
+  transform: translateY(-50%) rotate(-9deg);
+  background: linear-gradient(100deg, var(--c2) 0%, var(--c1) 45%, var(--c1) 70%, var(--c3) 100%);
+  border-top: 5px solid #090d16;
+  border-bottom: 5px solid #090d16;
+  box-shadow: 0 0 0 3px #fff3, 0 12px 0 #0008;
+  animation: cutin-stripe var(--ms) cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  overflow: hidden;
+}
+.cutin-lines {
+  background: repeating-linear-gradient(90deg, transparent 0 22px, rgba(255, 255, 255, 0.22) 22px 26px, transparent 26px 60px);
+  animation: cutin-lines 0.25s linear infinite;
+  mix-blend-mode: overlay;
+}
+.cutin-portrait {
+  left: 24%;
+  top: 50%;
+  width: 150px;
+  height: 190px;
+  transform: translateY(-50%) rotate(9deg);
+  border: 4px solid #090d16;
+  box-shadow: 6px 6px 0 #090d16;
+  overflow: hidden;
+  animation: cutin-portrait var(--ms) cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+.cutin-text {
+  left: calc(24% + 160px);
+  right: 20%;
+  top: 50%;
+  transform: translateY(-50%) rotate(9deg);
+  animation: cutin-text var(--ms) cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+.cutin-word {
+  transform: translateX(-50%) rotate(-10deg);
+  -webkit-text-stroke: 2px #090d16;
+  text-shadow: 4px 4px 0 #090d16;
+  animation: cutin-word var(--ms) ease-out forwards;
+}
+.cutin-flash { background: #fff; opacity: 0; animation: cutin-flash var(--ms) ease-in forwards; pointer-events: none; }
+@keyframes cutin-fade { 0% { opacity: 0; } 12% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes cutin-stripe {
+  0% { transform: translateY(-50%) rotate(-9deg) scaleY(0); }
+  14% { transform: translateY(-50%) rotate(-9deg) scaleY(1.08); }
+  20%, 85% { transform: translateY(-50%) rotate(-9deg) scaleY(1); }
+  100% { transform: translateY(-50%) rotate(-9deg) scaleY(0); }
+}
+@keyframes cutin-lines { from { background-position: 0 0; } to { background-position: -60px 0; } }
+@keyframes cutin-portrait {
+  0%, 10% { transform: translateY(-50%) translateX(-260%) rotate(9deg); }
+  28% { transform: translateY(-50%) translateX(6%) rotate(9deg); }
+  80% { transform: translateY(-50%) translateX(-4%) rotate(9deg) scale(1.04); }
+  100% { transform: translateY(-50%) translateX(240%) rotate(9deg); }
+}
+@keyframes cutin-text {
+  0%, 18% { transform: translateY(-50%) translateX(160%) rotate(9deg); opacity: 0; }
+  34% { transform: translateY(-50%) translateX(-4%) rotate(9deg); opacity: 1; }
+  82% { transform: translateY(-50%) translateX(4%) rotate(9deg); opacity: 1; }
+  100% { transform: translateY(-50%) translateX(-200%) rotate(9deg); opacity: 0; }
+}
+@keyframes cutin-word {
+  0%, 30% { transform: translateX(-50%) rotate(-10deg) scale(0); opacity: 0; }
+  42% { transform: translateX(-50%) rotate(-10deg) scale(1.3); opacity: 1; }
+  52%, 82% { transform: translateX(-50%) rotate(-10deg) scale(1); opacity: 1; }
+  100% { transform: translateX(-50%) rotate(-10deg) scale(1.2); opacity: 0; }
+}
+@keyframes cutin-flash { 0%, 88% { opacity: 0; } 93% { opacity: 0.85; } 100% { opacity: 0; } }
+.cutin.short .cutin-portrait { left: 18%; }

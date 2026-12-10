@@ -7,6 +7,7 @@ import {
   executeCharacterTap,
   executeCharacterUltimate,
 } from '../engine/abilities';
+import { isCinematicPaused, playUltCinematic } from '../engine/cinematic';
 import { audioEngine } from '../engine/audio';
 import { drawCharacterSprite, getEnemySprite } from '../engine/sprites';
 import { VFXManager } from '../engine/vfx';
@@ -87,28 +88,32 @@ export const TapSmashMode: React.FC<ModeProps> = ({
     if (!s || s.ended || s.ult < 100) return;
     s.ult = 0;
     const defY = s.height - 64;
-    executeCharacterUltimate({
-      char: activeChar,
-      dmg: stats.dmg,
-      width: s.width,
-      height: s.height,
-      originX: s.width / 2,
-      originY: defY,
-      tapCount: s.tapCount,
-      targets: s.enemies,
-      vfx: s.vfx,
-      onDamage: (target, amount, color, isCrit) => {
-        const enemy = target as SmashEnemy;
-        enemy.hp -= amount;
-        enemy.hitFlash = 0.14;
-        s.vfx.addPopup(enemy.x, enemy.y - 12, `${amount}`, color || '#fef08a', isCrit ? 1.25 : 1);
-      },
-      onHealBase: (amt) => {
-        s.hp = Math.min(s.maxHp, s.hp + amt);
-      },
-      onTimeFreeze: (secs) => {
-        s.timeFreeze = Math.max(s.timeFreeze, secs);
-      },
+    playUltCinematic(activeChar, () => {
+      const s = stateRef.current;
+      if (!s || s.ended) return;
+      executeCharacterUltimate({
+        char: activeChar,
+        dmg: stats.dmg,
+        width: s.width,
+        height: s.height,
+        originX: s.width / 2,
+        originY: defY,
+        tapCount: s.tapCount,
+        targets: s.enemies,
+        vfx: s.vfx,
+        onDamage: (target, amount, color, isCrit) => {
+          const enemy = target as SmashEnemy;
+          enemy.hp -= amount;
+          enemy.hitFlash = 0.14;
+          s.vfx.addPopup(enemy.x, enemy.y - 12, `${amount}`, color || '#fef08a', isCrit ? 1.25 : 1);
+        },
+        onHealBase: (amt) => {
+          s.hp = Math.min(s.maxHp, s.hp + amt);
+        },
+        onTimeFreeze: (secs) => {
+          s.timeFreeze = Math.max(s.timeFreeze, secs);
+        },
+      });
     });
   };
 
@@ -223,6 +228,10 @@ export const TapSmashMode: React.FC<ModeProps> = ({
       lastTime = now;
       const s = stateRef.current;
       if (!s) return;
+      if (isCinematicPaused()) {
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
 
       const frozenByHitstop = s.vfx.update(dt);
 

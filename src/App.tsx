@@ -46,6 +46,7 @@ import { BulletHeavenMode } from './modes/BulletHeavenMode';
 import { BattlePushMode } from './modes/BattlePushMode';
 import { SlingshotMode } from './modes/SlingshotMode';
 import { DuelMode, DuelRunResult } from './modes/DuelMode';
+import { UltCutInHost } from './components/UltCutIn';
 
 type Screen = 'hub' | 'gallery' | 'duel' | GameModeId;
 
@@ -438,6 +439,8 @@ export default function App() {
             onExit={modeCommonProps.onExit}
           />
         )}
+
+        <UltCutInHost vibrate={save.vibrate} />
 
         {capsuleOpen && (
           <CapsuleModal

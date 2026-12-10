@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Heart, Zap } from 'lucide-react';
 import { DIFFICULTY_MAP, getScaledStats, MODE_BOSSES } from '../data/characters';
 import { CombatTarget, executeCharacterUltimate } from '../engine/abilities';
+import { isCinematicPaused, playUltCinematic } from '../engine/cinematic';
 import { audioEngine } from '../engine/audio';
 import { drawCharacterSprite, getEnemySprite } from '../engine/sprites';
 import { VFXManager } from '../engine/vfx';
@@ -85,25 +86,29 @@ export const SlingshotMode: React.FC<ModeProps> = ({
     const s = stateRef.current;
     if (!s || s.ended || s.ult < 100) return;
     s.ult = 0;
-    executeCharacterUltimate({
-      char: activeChar,
-      dmg: stats.dmg,
-      width: s.width,
-      height: s.height,
-      originX: s.hx,
-      originY: s.hy,
-      tapCount: 1,
-      targets: s.enemies,
-      vfx: s.vfx,
-      onDamage: (target, amount, color, isCrit) => {
-        const e = target as SlingEnemy;
-        e.hp -= amount;
-        e.hitFlash = 0.14;
-        s.vfx.addPopup(e.x, e.y - 10, `${amount}`, color || '#fef08a', isCrit ? 1.25 : 1);
-      },
-      onHealBase: (amt) => {
-        s.hp = Math.min(100, s.hp + amt);
-      },
+    playUltCinematic(activeChar, () => {
+      const s = stateRef.current;
+      if (!s || s.ended) return;
+      executeCharacterUltimate({
+        char: activeChar,
+        dmg: stats.dmg,
+        width: s.width,
+        height: s.height,
+        originX: s.hx,
+        originY: s.hy,
+        tapCount: 1,
+        targets: s.enemies,
+        vfx: s.vfx,
+        onDamage: (target, amount, color, isCrit) => {
+          const e = target as SlingEnemy;
+          e.hp -= amount;
+          e.hitFlash = 0.14;
+          s.vfx.addPopup(e.x, e.y - 10, `${amount}`, color || '#fef08a', isCrit ? 1.25 : 1);
+        },
+        onHealBase: (amt) => {
+          s.hp = Math.min(100, s.hp + amt);
+        },
+      });
     });
   };
 
@@ -221,6 +226,10 @@ export const SlingshotMode: React.FC<ModeProps> = ({
       lastTime = now;
       const s = stateRef.current;
       if (!s) return;
+      if (isCinematicPaused()) {
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
 
       const frozen = s.vfx.update(dt);
 
