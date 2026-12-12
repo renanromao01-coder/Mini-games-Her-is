@@ -6,21 +6,23 @@ import { CharacterPortrait } from '../../components/CharacterPortrait';
 import { HenchmanArt } from './DuelArt';
 
 /**
- * Arte da carta do Duelo: imagem de desenho animado (public/art/<base>.webp).
- * Variações de tipo (id__pedra etc.) usam a imagem do personagem base.
- * Sem imagem (ou se ela falhar): retrato normal do personagem, ou arte vetorial do capanga.
+ * Arte da carta do Duelo: imagem de desenho animado. Ordem: imagem própria da carta
+ * (variações de tipo: public/art/<id>__<tipo>.webp) → imagem do personagem base
+ * (public/art/<base>.webp) → retrato normal do personagem ou arte vetorial do capanga.
  */
 export const CardArt: React.FC<{ card: DuelCard }> = ({ card }) => {
-  const [failedId, setFailedId] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
   const base = card.base || card.id;
   const char = card.side === 'henchman' ? null : CHARACTER_MAP[base];
+  const src = [card.id, base].find((id) => hasCardArt(id) && !failed.includes(id));
 
-  if (hasCardArt(base) && failedId !== base) {
+  if (src) {
     return (
       <img
-        src={cardArtUrl(base)}
+        key={src}
+        src={cardArtUrl(src)}
         alt={card.name}
-        onError={() => setFailedId(base)}
+        onError={() => setFailed((f) => [...f, src])}
         className="h-full w-full object-cover object-top"
         draggable={false}
       />
