@@ -847,6 +847,7 @@ export function resolveDuel(a: DuelCard, b: DuelCard, buff: [number, number] = [
 export interface DuelDifficulty {
   lives: number;
   target: number; // campanha: inimigos a derrotar
+  timer?: number; // segundos para escolher (só no Insano)
 }
 
 export const DUEL_DIFFICULTY: Record<string, DuelDifficulty> = {
@@ -854,6 +855,7 @@ export const DUEL_DIFFICULTY: Record<string, DuelDifficulty> = {
   normal: { lives: 3, target: 12 },
   hard: { lives: 3, target: 18 },
   multiverse: { lives: 2, target: 25 },
+  insane: { lives: 1, target: 30, timer: 4 },
 };
 
 // ===================== Chefes finais =====================

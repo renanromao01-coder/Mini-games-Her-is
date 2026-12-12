@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Heart, Zap, Sparkles } from 'lucide-react';
-import { DIFFICULTY_MAP, getScaledStats, MODE_BOSSES } from '../data/characters';
+import { getScaledStats, MODE_BOSSES } from '../data/characters';
 import { CombatTarget, executeCharacterUltimate } from '../engine/abilities';
 import { isCinematicPaused, playUltCinematic } from '../engine/cinematic';
+import { useRunDifficulty } from '../engine/runDifficulty';
 import { audioEngine } from '../engine/audio';
 import { drawCharacterSprite, getEnemySprite } from '../engine/sprites';
 import { VFXManager } from '../engine/vfx';
@@ -62,7 +63,7 @@ export const BulletHeavenMode: React.FC<ModeProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stats = getScaledStats(activeChar, activeLevel);
-  const diff = DIFFICULTY_MAP[difficulty];
+  const diff = useRunDifficulty(difficulty);
   const bossDef = MODE_BOSSES.bullet_heaven;
 
   const [hud, setHud] = useState({
@@ -479,7 +480,7 @@ export const BulletHeavenMode: React.FC<ModeProps> = ({
           if (e.hitFlash > 0) e.hitFlash -= dt;
           if (e.hp <= 0) {
             s.score += e.isBoss ? 550 : 20;
-            s.ult = Math.min(100, s.ult + (e.isBoss ? 40 : 6));
+            s.ult = Math.min(100, s.ult + (e.isBoss ? 40 : 6) * diff.ultMult);
             s.gems.push({ x: e.x, y: e.y, val: e.isBoss ? 40 : 8 });
             s.vfx.spawnParticles(e.x, e.y, e.isBoss ? 36 : 8, e.isBoss ? bossDef.accent : '#facc15', 160, 4);
             if (e.isBoss) {

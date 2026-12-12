@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Zap, Shield } from 'lucide-react';
-import { DIFFICULTY_MAP, getScaledStats, MODE_BOSSES } from '../data/characters';
+import { getScaledStats, MODE_BOSSES } from '../data/characters';
 import {
   CombatTarget,
   executeCharacterSwipe,
@@ -8,6 +8,7 @@ import {
   executeCharacterUltimate,
 } from '../engine/abilities';
 import { isCinematicPaused, playUltCinematic } from '../engine/cinematic';
+import { useRunDifficulty } from '../engine/runDifficulty';
 import { audioEngine } from '../engine/audio';
 import { drawCharacterSprite, getEnemySprite } from '../engine/sprites';
 import { VFXManager } from '../engine/vfx';
@@ -35,7 +36,7 @@ export const TapSmashMode: React.FC<ModeProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stats = getScaledStats(activeChar, activeLevel);
-  const diff = DIFFICULTY_MAP[difficulty];
+  const diff = useRunDifficulty(difficulty);
   const bossDef = MODE_BOSSES.tap_smash;
 
   const [hud, setHud] = useState({
@@ -287,7 +288,7 @@ export const TapSmashMode: React.FC<ModeProps> = ({
 
           if (e.hp <= 0) {
             s.score += e.isBoss ? 500 : 25;
-            s.ult = Math.min(100, s.ult + (e.isBoss ? 40 : 7));
+            s.ult = Math.min(100, s.ult + (e.isBoss ? 40 : 7) * diff.ultMult);
             s.vfx.spawnParticles(e.x, e.y, e.isBoss ? 36 : 10, e.isBoss ? bossDef.accent : '#facc15', 190, e.isBoss ? 6 : 4);
             if (e.isBoss) {
               s.vfx.triggerShake(16);
@@ -557,7 +558,7 @@ export const TapSmashMode: React.FC<ModeProps> = ({
         : executeCharacterTap(abilityCtx, x, y);
 
     if (hits > 0) {
-      s.ult = Math.min(100, s.ult + hits * 4);
+      s.ult = Math.min(100, s.ult + hits * 4 * diff.ultMult);
     }
   };
 

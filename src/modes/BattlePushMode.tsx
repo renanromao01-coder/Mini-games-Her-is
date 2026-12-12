@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Crosshair, Zap } from 'lucide-react';
-import { CharacterDef, DIFFICULTY_MAP, getScaledStats, MODE_BOSSES } from '../data/characters';
+import { CharacterDef, getScaledStats, MODE_BOSSES } from '../data/characters';
 import { CombatTarget, executeCharacterTap } from '../engine/abilities';
+import { useRunDifficulty } from '../engine/runDifficulty';
 import { audioEngine } from '../engine/audio';
 import { drawCharacterSprite, getCharacterSpriteDataUrl, getEnemySprite } from '../engine/sprites';
 import { VFXManager } from '../engine/vfx';
@@ -30,7 +31,7 @@ export const BattlePushMode: React.FC<ModeProps> = ({
   onExit,
   onFinishRun,
 }) => {
-  const diff = DIFFICULTY_MAP[difficulty];
+  const diff = useRunDifficulty(difficulty);
   const bossDef = MODE_BOSSES.battle_push;
 
   const squad = React.useMemo(() => {

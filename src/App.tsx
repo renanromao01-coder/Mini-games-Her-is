@@ -50,6 +50,7 @@ import { TrunfoMode, TrunfoResult } from './modes/TrunfoMode';
 import { COLLECTION_MILESTONES, COLLECTION_REWARD } from './modes/duel/Collection';
 import { UltCutInHost } from './components/UltCutIn';
 import { TutorialId, TutorialOverlay } from './components/Tutorial';
+import { Mutator, rollRunMutator } from './engine/runDifficulty';
 
 type Screen = 'hub' | 'gallery' | 'duel' | 'trunfo' | GameModeId;
 
@@ -66,6 +67,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('hub');
   const [capsuleOpen, setCapsuleOpen] = useState(false);
   // Tutorial aberto: { id, then } — then = modo que abre ao fechar (primeira vez)
+  const [mutatorBanner, setMutatorBanner] = useState<{ m: Mutator; key: number } | null>(null);
   const [tutorial, setTutorial] = useState<{ id: TutorialId; then?: Screen } | null>(null);
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -191,13 +193,23 @@ export default function App() {
     });
   };
 
+  // Abre um modo arcade: no Insano sorteia o mutador da partida e mostra a faixa de aviso.
+  const openArcade = (mode: GameModeId) => {
+    const m = rollRunMutator(save.difficulty);
+    if (m) {
+      setMutatorBanner({ m, key: Date.now() });
+      window.setTimeout(() => setMutatorBanner(null), 2600);
+    }
+    setScreen(mode);
+  };
+
   const launchMode = (mode: GameModeId) => {
     audioEngine.playCharacterSound(activeChar.id, 'spawn');
     if (!save.tutorialsSeen.includes(mode)) {
       setTutorial({ id: mode, then: mode });
       return;
     }
-    setScreen(mode);
+    openArcade(mode);
   };
 
   const closeTutorial = () => {
@@ -205,7 +217,9 @@ export default function App() {
     const { id, then } = tutorial;
     setSave((prev) => (prev.tutorialsSeen.includes(id) ? prev : { ...prev, tutorialsSeen: [...prev.tutorialsSeen, id] }));
     setTutorial(null);
-    if (then) setScreen(then);
+    if (!then) return;
+    if (then === 'duel' || then === 'trunfo' || then === 'hub' || then === 'gallery') setScreen(then);
+    else openArcade(then);
   };
 
   const modeCommonProps = {
@@ -334,7 +348,7 @@ export default function App() {
                     Recompensa ×{currentDiff.rewardMult.toFixed(1)}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-5 gap-1">
                   {DIFFICULTIES.map((d) => {
                     const active = save.difficulty === d.id;
                     return (
@@ -342,7 +356,7 @@ export default function App() {
                         key={d.id}
                         type="button"
                         onClick={() => handleSelectDifficulty(d.id)}
-                        className={`min-h-[40px] rounded-lg border-2 px-1.5 py-1.5 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                        className={`min-h-[40px] rounded-lg border-2 px-0.5 py-1.5 text-[10px] font-extrabold transition-colors whitespace-nowrap ${
                           active
                             ? 'border-[#090d16] text-slate-950 shadow-[0_3px_0_#090d16]'
                             : 'border-[#090d16] bg-[#151f38] text-slate-300 hover:text-white'
@@ -539,6 +553,16 @@ export default function App() {
         <UltCutInHost vibrate={save.vibrate} />
 
         {tutorial && <TutorialOverlay id={tutorial.id} onClose={closeTutorial} />}
+
+        {mutatorBanner && (
+          <div key={mutatorBanner.key} className="encounter-banner pointer-events-none absolute inset-x-0 top-[30%] z-[55]">
+            <div className="encounter-stripe mutator">
+              <span className="text-[11px] font-extrabold tracking-widest text-white">INSANO · MUTADOR</span>
+              <span className="duel-title text-3xl text-white">{mutatorBanner.m.label}</span>
+              <span className="text-xs font-bold text-white/90">{mutatorBanner.m.desc}</span>
+            </div>
+          </div>
+        )}
 
         {capsuleOpen && (
           <CapsuleModal

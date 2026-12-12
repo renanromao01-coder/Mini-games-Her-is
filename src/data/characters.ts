@@ -574,7 +574,7 @@ export interface GameModeMeta {
   bossName: string;
 }
 
-export type DifficultyId = 'easy' | 'normal' | 'hard' | 'multiverse';
+export type DifficultyId = 'easy' | 'normal' | 'hard' | 'multiverse' | 'insane';
 
 export interface DifficultyConfig {
   id: DifficultyId;
@@ -585,6 +585,8 @@ export interface DifficultyConfig {
   spawnMult: number;
   rewardMult: number;
   color: string;
+  ultMult?: number; // quanto o especial carrega (1 = normal)
+  mutators?: boolean; // sorteia um mutador por partida
 }
 
 export const DIFFICULTIES: DifficultyConfig[] = [
@@ -627,6 +629,18 @@ export const DIFFICULTIES: DifficultyConfig[] = [
     spawnMult: 1.38,
     rewardMult: 2.0,
     color: '#ef4444',
+  },
+  {
+    id: 'insane',
+    label: 'Insano',
+    hpMult: 2.6,
+    speedMult: 1.45,
+    dmgMult: 2.1,
+    spawnMult: 1.6,
+    rewardMult: 3.0,
+    color: '#d946ef',
+    ultMult: 0.8,
+    mutators: true,
   },
 ];
 

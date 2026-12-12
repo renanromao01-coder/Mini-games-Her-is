@@ -491,3 +491,9 @@
 .trunfo-attr.chosen { background: #fde047; }
 .trunfo-attr.chosen span { color: #0b1020 !important; }
 .trunfo-hurt { animation: fx-knock 0.4s ease-out both; }
+.encounter-stripe.mutator { background: repeating-linear-gradient(135deg, #a21caf 0 14px, #c026d3 14px 28px); }
+
+/* Duelo no Insano: tempo para escolher */
+.duel-timer { height: 6px; background: #1e293b; }
+.duel-timer > span { display: block; height: 100%; background: linear-gradient(90deg, #f43f5e, #d946ef); transform-origin: left; animation: duel-timer linear forwards; }
+@keyframes duel-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }

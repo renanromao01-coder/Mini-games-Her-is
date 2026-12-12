@@ -249,6 +249,17 @@ export const DuelMode: React.FC<DuelModeProps> = ({
   };
 
   // ------------------------------------------------------------ escolha
+  // Insano: tempo para escolher. Se acabar, conta como erro (fica com a carta que perde).
+  const chooseRef = useRef<(c: 0 | 1) => void>(() => {});
+  useEffect(() => {
+    if (phase !== 'choose' || !rules.timer) return;
+    const t = window.setTimeout(() => {
+      const o = resolveDuel(DUEL_MAP[run.slots[0].id], DUEL_MAP[run.slots[1].id], [run.slots[0].buff, run.slots[1].buff]);
+      chooseRef.current(o.winner === null ? 0 : ((1 - o.winner) as 0 | 1));
+    }, rules.timer * 1000);
+    return () => window.clearTimeout(t);
+  }, [phase, run.slots, rules.timer]);
+
   const choose = (choice: 0 | 1) => {
     if (phase !== 'choose') return;
     const buff: [number, number] = [run.slots[0].buff, run.slots[1].buff];
@@ -279,6 +290,8 @@ export const DuelMode: React.FC<DuelModeProps> = ({
     setBanner(null);
     playClash(winner, strike);
   };
+
+  chooseRef.current = choose;
 
   // ------------------------------------------------------------ animação do golpe
   const playClash = (winner: 0 | 1 | null, strike: Strike | null) => {
@@ -640,6 +653,11 @@ export const DuelMode: React.FC<DuelModeProps> = ({
 
       {/* Painel de baixo */}
       <div className="z-20 min-h-[150px] border-t-3 border-[#090d16] bg-[#131b31]/95 px-3 pb-4 pt-3">
+        {phase === 'choose' && rules.timer && (
+          <div key={`${run.slots[0].key}-${run.slots[1].key}`} className="duel-timer -mx-3 -mt-3 mb-2">
+            <span style={{ animationDuration: `${rules.timer}s` }} />
+          </div>
+        )}
         {phase === 'choose' && (
           <div className="text-center">
             <div className="duel-title text-3xl text-amber-300">QUEM VENCE?</div>

@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Heart, Zap } from 'lucide-react';
-import { DIFFICULTY_MAP, getScaledStats, MODE_BOSSES } from '../data/characters';
+import { getScaledStats, MODE_BOSSES } from '../data/characters';
 import { CombatTarget, executeCharacterUltimate } from '../engine/abilities';
 import { isCinematicPaused, playUltCinematic } from '../engine/cinematic';
+import { useRunDifficulty } from '../engine/runDifficulty';
 import { audioEngine } from '../engine/audio';
 import { drawCharacterSprite, getEnemySprite } from '../engine/sprites';
 import { VFXManager } from '../engine/vfx';
@@ -31,7 +32,7 @@ export const SlingshotMode: React.FC<ModeProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stats = getScaledStats(activeChar, activeLevel);
-  const diff = DIFFICULTY_MAP[difficulty];
+  const diff = useRunDifficulty(difficulty);
   const bossDef = MODE_BOSSES.slingshot;
 
   const [hud, setHud] = useState({
@@ -323,7 +324,7 @@ export const SlingshotMode: React.FC<ModeProps> = ({
 
           if (e.hp <= 0) {
             s.score += (e.isBoss ? 520 : 30) + s.combo * 5;
-            s.ult = Math.min(100, s.ult + (e.isBoss ? 40 : 8));
+            s.ult = Math.min(100, s.ult + (e.isBoss ? 40 : 8) * diff.ultMult);
             s.vfx.spawnParticles(e.x, e.y, e.isBoss ? 36 : 12, e.isBoss ? bossDef.accent : '#facc15', 180, 4);
             if (e.isBoss) {
               s.vfx.triggerShake(16);
