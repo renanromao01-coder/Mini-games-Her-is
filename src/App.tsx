@@ -168,6 +168,10 @@ export default function App() {
     });
   }, []);
 
+  const handleBossDefeated = useCallback((id: string) => {
+    setSave((prev) => (prev.duelBosses.includes(id) ? prev : { ...prev, duelBosses: [...prev.duelBosses, id] }));
+  }, []);
+
   const handleToggleVibrate = () => {
     setSave((prev) => {
       const next = !prev.vibrate;
@@ -488,6 +492,8 @@ export default function App() {
             seen={save.duelSeen}
             shiny={save.duelShiny}
             onSeeCards={handleDuelSee}
+            bossesBeaten={save.duelBosses}
+            onBossDefeated={handleBossDefeated}
           />
         )}
 

@@ -855,3 +855,76 @@ export const DUEL_DIFFICULTY: Record<string, DuelDifficulty> = {
   hard: { lives: 3, target: 18 },
   multiverse: { lives: 2, target: 25 },
 };
+
+// ===================== Chefes finais =====================
+
+export type BossMechanic = 'cups' | 'armor' | 'bots' | 'omega';
+
+export interface BossDef {
+  id: string; // id do personagem
+  name: string;
+  title: string;
+  mechanic: BossMechanic;
+  color: string;
+  howTo: string; // dica curta mostrada na entrada
+}
+
+export const BOSSES: BossDef[] = [
+  {
+    id: 'joker',
+    name: 'CORINGA',
+    title: 'O jogo dos copos',
+    mechanic: 'cups',
+    color: '#a855f7',
+    howTo: 'Olhe bem a carta certa: ele vai embaralhar!',
+  },
+  {
+    id: 'lexluthor',
+    name: 'LEX LUTHOR',
+    title: 'A armadura em pedaços',
+    mechanic: 'armor',
+    color: '#22c55e',
+    howTo: 'Quebre as 3 partes da armadura, uma de cada vez!',
+  },
+  {
+    id: 'drdoom',
+    name: 'DOUTOR DESTINO',
+    title: 'Os Doombots',
+    mechanic: 'bots',
+    color: '#4ade80',
+    howTo: 'Só um Destino é de verdade: o de olhos brilhando!',
+  },
+  {
+    id: 'darkseid',
+    name: 'DARKSEID',
+    title: 'Os Raios Ômega',
+    mechanic: 'omega',
+    color: '#ef4444',
+    howTo: 'Seja rápido: o raio destrói a carta que ele mira!',
+  },
+];
+
+export const BOSS_MAP: Record<string, BossDef> = Object.fromEntries(BOSSES.map((b) => [b.id, b]));
+
+/** Chefes de cada dificuldade (sorteados no fim da Campanha). */
+export const BOSS_POOL: Record<string, string[]> = {
+  easy: ['joker', 'lexluthor'],
+  normal: ['drdoom', 'darkseid'],
+  hard: ['joker', 'lexluthor', 'drdoom', 'darkseid'],
+  multiverse: ['joker', 'lexluthor', 'drdoom', 'darkseid'],
+  insane: ['joker', 'lexluthor', 'drdoom', 'darkseid'],
+};
+
+/** Vida do chefe (blocos) por dificuldade. */
+export const BOSS_HP: Record<string, number> = { easy: 3, normal: 5, hard: 7, multiverse: 9, insane: 11 };
+
+/** O que acontece quando um herói ataca o chefe de um tipo. */
+export function bossClash(hero: RpsType, boss: RpsType): 'hit' | 'block' | 'miss' {
+  if (hero === boss) return 'block';
+  return RPS_BEATS[hero] === boss ? 'hit' : 'miss';
+}
+
+/** Tipo que vence o tipo dado. */
+export function counterOf(t: RpsType): RpsType {
+  return (Object.keys(RPS_BEATS) as RpsType[]).find((k) => RPS_BEATS[k] === t)!;
+}

@@ -3,6 +3,9 @@ import { ArrowLeft, Heart, Coins, Infinity as InfinityIcon, Flag, Eye, EyeOff, B
 import { DIFFICULTY_MAP, DifficultyId } from '../data/characters';
 import {
   ALBUM_ENCOUNTERS,
+  BOSSES,
+  BOSS_MAP,
+  BOSS_POOL,
   DUEL_CARDS,
   DUEL_DIFFICULTY,
   DUEL_MAP,
@@ -21,6 +24,7 @@ import { audioEngine } from '../engine/audio';
 import { CHARGE_END, IMPACT, STRIKE_END, StrikeAnimator } from '../engine/strikeFx';
 import { RpsIcon, SpeedRow, StarsRow } from './duel/DuelArt';
 import { CollectionView } from './duel/Collection';
+import { BossFight, BossResult } from './duel/BossFight';
 import { CardArt } from './duel/CardArt';
 import { ComicBurst, BurstShape, burstShapeFor } from '../components/ComicBurst';
 import { ModeOverlay } from './ModeOverlay';
@@ -50,7 +54,15 @@ interface DuelModeProps {
   seen: string[]; // cartas já vistas (coleção)
   shiny: string[]; // cartas brilhantes já vistas
   onSeeCards: (ids: string[], shinyIds: string[]) => void;
+  bossesBeaten: string[];
+  onBossDefeated: (bossId: string) => void;
 }
+
+/** Só em desenvolvimento: ?boss=joker leva ao chefe depois de 1 acerto (para testar). */
+const DEV_BOSS = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('boss') : null;
+
+/** No Infinito, um chefe a cada tantos acertos. */
+const ENDLESS_BOSS_EVERY = 15;
 
 /** Chance de uma carta entrar brilhante (holográfica): ouro em dobro se você acertar. */
 export const SHINY_CHANCE = 1 / 14;
@@ -76,6 +88,8 @@ interface Run {
   coins: number;
   slots: [Slot, Slot];
   recent: string[];
+  nextBossAt: number; // Infinito: acertos para o próximo chefe
+  bossCount: number; // chefes vencidos nesta partida
 }
 
 interface Pending {
@@ -89,7 +103,7 @@ interface Pending {
   gemDone: boolean;
 }
 
-type Phase = 'menu' | 'choose' | 'clash' | 'result' | 'over';
+type Phase = 'menu' | 'choose' | 'clash' | 'result' | 'boss' | 'over';
 
 let slotKey = 1;
 
@@ -121,7 +135,7 @@ function newSlot(id: string): Slot {
 function freshRun(sub: DuelSub, lives: number): Run {
   const a = drawCard([], []);
   const b = drawCard([a], [], a);
-  return { sub, lives, defeated: 0, streak: 0, coins: 0, slots: [newSlot(a), newSlot(b)], recent: [a, b] };
+  return { sub, lives, defeated: 0, streak: 0, coins: 0, slots: [newSlot(a), newSlot(b)], recent: [a, b], nextBossAt: ENDLESS_BOSS_EVERY, bossCount: 0 };
 }
 
 function vibrateNow(enabled: boolean, pattern: number | number[]) {
@@ -149,6 +163,8 @@ export const DuelMode: React.FC<DuelModeProps> = ({
   seen,
   shiny,
   onSeeCards,
+  bossesBeaten,
+  onBossDefeated,
 }) => {
   const diff = DIFFICULTY_MAP[difficulty];
   const rules = DUEL_DIFFICULTY[difficulty] || DUEL_DIFFICULTY.normal;
@@ -167,6 +183,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
   const [won, setWon] = useState(false);
   const [showAlbum, setShowAlbum] = useState(false);
   const [showCollection, setShowCollection] = useState(false);
+  const [bossId, setBossId] = useState<string | null>(null);
 
   const arenaRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -395,22 +412,62 @@ export const DuelMode: React.FC<DuelModeProps> = ({
     setExitClass('');
     setImpact(null);
 
-    const campaignWon = r.sub === 'campaign' && r.defeated >= rules.target;
-    if (campaignWon || r.lives <= 0) {
-      const bonus = campaignWon ? Math.round(50 * diff.rewardMult * typeMult) : 0;
-      const total = r.coins + bonus;
+    if (r.lives <= 0) {
+      endRun(r, false);
+      return;
+    }
+    // Chefe: no fim da Campanha, e a cada 15 acertos no Infinito.
+    const bossTime = DEV_BOSS
+      ? r.defeated >= 1
+      : r.sub === 'campaign'
+        ? r.defeated >= rules.target
+        : r.defeated >= r.nextBossAt;
+    if (bossTime) {
       setRun(r);
-      setFinalCoins(total);
-      setWon(campaignWon);
-      setPhase('over');
-      if (campaignWon) audioEngine.playFanfare();
-      else audioEngine.playGameOver();
-      onRunEnd({ sub: r.sub, defeated: r.defeated, coins: total, won: campaignWon });
+      const pool = r.sub === 'campaign' ? BOSS_POOL[difficulty] || BOSS_POOL.normal : BOSS_POOL.hard;
+      setBossId(DEV_BOSS || (r.sub === 'campaign' ? pick(pool) : pool[r.bossCount % pool.length]));
+      setBanner(null);
+      setPhase('boss');
       return;
     }
     setRun(r);
     setPhase('choose');
     announceEncounter(r.slots[0].id, r.slots[1].id, r.slots);
+  };
+
+  const endRun = (r: Run, campaignWon: boolean) => {
+    const bonus = campaignWon ? Math.round(50 * diff.rewardMult * typeMult) : 0;
+    const total = r.coins + bonus;
+    setRun(r);
+    setFinalCoins(total);
+    setWon(campaignWon);
+    setPhase('over');
+    if (campaignWon) audioEngine.playFanfare();
+    else audioEngine.playGameOver();
+    onRunEnd({ sub: r.sub, defeated: r.defeated, coins: total, won: campaignWon });
+  };
+
+  const handleBossEnd = (res: BossResult) => {
+    const r: Run = { ...run, lives: res.lives, coins: run.coins + Math.round(res.coins * typeMult) };
+    if (!res.won) {
+      endRun({ ...r, lives: 0 }, false);
+      return;
+    }
+    if (bossId) onBossDefeated(bossId);
+    r.bossCount += 1;
+    if (r.sub === 'campaign') {
+      endRun(r, true);
+      return;
+    }
+    // Infinito: segue o jogo com cartas novas
+    r.nextBossAt = r.defeated + ENDLESS_BOSS_EVERY;
+    const a = drawCard([], r.recent);
+    const b = drawCard([a], r.recent, a);
+    r.slots = [newSlot(a), newSlot(b)];
+    setRun(r);
+    setBossId(null);
+    setPhase('choose');
+    announceEncounter(a, b, r.slots);
   };
 
   // ------------------------------------------------------------ telas
@@ -435,6 +492,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
         onStart={startRun}
         onExit={onExit}
         onHowTo={onHowTo}
+        bossesBeaten={bossesBeaten}
         collectionCount={DUEL_CARDS.filter((c) => seen.includes(c.id)).length}
         onOpenCollection={() => {
           audioEngine.playUiClick();
@@ -443,6 +501,22 @@ export const DuelMode: React.FC<DuelModeProps> = ({
       />
       {showCollection && <CollectionView seen={seen} shiny={shiny} onClose={() => setShowCollection(false)} />}
       </>
+    );
+  }
+
+  if (phase === 'boss' && bossId) {
+    return (
+      <BossFight
+        key={`${bossId}-${run.bossCount}`}
+        bossId={bossId}
+        difficulty={difficulty}
+        lives={run.lives}
+        maxLives={rules.lives}
+        hideTypes={hideTypes}
+        vibrate={vibrate}
+        rewardMult={diff.rewardMult}
+        onEnd={handleBossEnd}
+      />
     );
   }
 
@@ -586,8 +660,10 @@ export const DuelMode: React.FC<DuelModeProps> = ({
           title={
             run.sub === 'campaign'
               ? won
-                ? `Você derrotou ${rules.target} inimigos!`
-                : 'As vidas acabaram'
+                ? `Você derrotou ${rules.target} inimigos e o chefe ${bossId ? BOSS_MAP[bossId].name : ''}!`
+                : bossId
+                  ? `O chefe ${BOSS_MAP[bossId].name} venceu desta vez`
+                  : 'As vidas acabaram'
               : `Modo Infinito: ${run.defeated} inimigos derrotados`
           }
           score={run.defeated}
@@ -599,7 +675,10 @@ export const DuelMode: React.FC<DuelModeProps> = ({
                 : `Recorde: ${Math.max(best, run.defeated)}`
               : `Dificuldade ${diff.label}`
           }
-          onReplay={() => startRun(run.sub)}
+          onReplay={() => {
+            setBossId(null);
+            startRun(run.sub);
+          }}
           onExit={onExit}
         />
       )}
@@ -807,7 +886,8 @@ const DuelMenu: React.FC<{
   onHowTo: () => void;
   collectionCount: number;
   onOpenCollection: () => void;
-}> = ({ onHowTo, collectionCount, onOpenCollection, difficultyLabel, difficultyColor, target, lives, best, album, gems, hideTypes, showAlbum, onShowAlbum, onToggleHideTypes, onStart, onExit }) => {
+  bossesBeaten: string[];
+}> = ({ onHowTo, bossesBeaten, collectionCount, onOpenCollection, difficultyLabel, difficultyColor, target, lives, best, album, gems, hideTypes, showAlbum, onShowAlbum, onToggleHideTypes, onStart, onExit }) => {
   const found = ALBUM_ENCOUNTERS.filter((e) => album.includes(e.id)).length;
   return (
     <div className="duel-bg relative flex h-full w-full flex-col">
@@ -955,6 +1035,28 @@ const DuelMenu: React.FC<{
             })}
           </div>
         )}
+
+        <div className="mt-3 rounded-xl border-2 border-[#090d16] bg-[#131b31] p-3">
+          <div className="text-center text-[11px] font-bold text-slate-300">Galeria de Chefes</div>
+          <div className="mt-2 grid grid-cols-4 gap-1.5">
+            {BOSSES.map((b) => {
+              const ok = bossesBeaten.includes(b.id);
+              return (
+                <div key={b.id} className="text-center">
+                  <div
+                    className={`relative mx-auto aspect-[4/5] w-full overflow-hidden rounded-lg border-3 ${ok ? '' : 'grayscale brightness-[0.3]'}`}
+                    style={{ borderColor: ok ? b.color : '#334155' }}
+                  >
+                    <CardArt card={DUEL_MAP[b.id]} />
+                  </div>
+                  <div className={`mt-0.5 text-[9px] font-extrabold leading-tight ${ok ? 'text-amber-300' : 'text-slate-500'}`}>
+                    {ok ? 'DERROTADO' : b.name}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
         <div className="mt-3 rounded-xl border-2 border-[#090d16] bg-[#131b31] p-3 text-center">
           <div className="text-[11px] font-bold text-slate-300">Joias do Infinito (vença o Thanos)</div>

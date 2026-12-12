@@ -22,6 +22,7 @@ export interface SaveState {
   tutorialsSeen: string[]; // modos cujo tutorial já foi visto
   duelSeen: string[]; // coleção: cartas do Duelo que já apareceram
   duelShiny: string[]; // coleção: cartas que já apareceram brilhantes
+  duelBosses: string[]; // chefes do Duelo já derrotados
 }
 
 export interface CapsuleResult {
@@ -54,6 +55,7 @@ const DEFAULT_SAVE: SaveState = {
   tutorialsSeen: [],
   duelSeen: [],
   duelShiny: [],
+  duelBosses: [],
 };
 
 const freshSave = (): SaveState => ({
@@ -64,6 +66,7 @@ const freshSave = (): SaveState => ({
   tutorialsSeen: [],
   duelSeen: [],
   duelShiny: [],
+  duelBosses: [],
 });
 
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -105,6 +108,7 @@ export function loadSaveState(): SaveState {
       tutorialsSeen: strList(parsed.tutorialsSeen),
       duelSeen: strList(parsed.duelSeen),
       duelShiny: strList(parsed.duelShiny),
+      duelBosses: strList(parsed.duelBosses),
     };
   } catch {
     return freshSave();

@@ -90,3 +90,15 @@ describe('velocidade (raios)', () => {
     expect(r.winner).toBe(1);
   });
 });
+
+describe('chefes', () => {
+  it('ataque ao chefe: vence, bloqueia ou erra', async () => {
+    const { bossClash, counterOf, BOSSES } = await import('../duel');
+    expect(bossClash('pedra', 'tesoura')).toBe('hit');
+    expect(bossClash('pedra', 'pedra')).toBe('block');
+    expect(bossClash('pedra', 'papel')).toBe('miss');
+    expect(counterOf('pedra')).toBe('papel');
+    expect(counterOf('papel')).toBe('tesoura');
+    for (const b of BOSSES) expect(DUEL_MAP[b.id]).toBeTruthy();
+  });
+});
