@@ -15,7 +15,8 @@ export type GameModeId =
   | 'bullet_heaven'
   | 'battle_push'
   | 'slingshot'
-  | 'tap_smash';
+  | 'tap_smash'
+  | 'rescue';
 
 export interface CharacterColors {
   primary: string;
@@ -655,7 +656,8 @@ export interface ModeBossDef {
   accent: string;
 }
 
-export const MODE_BOSSES: Record<GameModeId, ModeBossDef> = {
+/** Chefe de cada modo arcade (o Resgate não tem chefe). */
+export const MODE_BOSSES: Record<Exclude<GameModeId, 'rescue'>, ModeBossDef> = {
   tap_smash: {
     charId: 'thanos',
     name: 'THANOS',
@@ -738,5 +740,15 @@ export const GAME_MODES: GameModeMeta[] = [
     accent: '#a855f7',
     rewardHint: '+40~130',
     bossName: 'Chefe: Venom Alfa',
+  },
+  {
+    id: 'rescue',
+    title: 'Resgate na Cidade',
+    shortTitle: 'Resgate',
+    subtitle: 'Toque nas pessoas caindo dos prédios para salvar',
+    controls: 'Toque · Especial',
+    accent: '#14b8a6',
+    rewardHint: '+40~150',
+    bossName: 'Sem vilões',
   },
 ];

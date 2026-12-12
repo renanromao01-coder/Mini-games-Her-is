@@ -15,6 +15,7 @@ import {
   Vibrate,
   VibrateOff,
   Layers,
+  LifeBuoy,
 } from 'lucide-react';
 import {
   CHARACTERS,
@@ -45,6 +46,7 @@ import { TowerDefenseMode } from './modes/TowerDefenseMode';
 import { BulletHeavenMode } from './modes/BulletHeavenMode';
 import { BattlePushMode } from './modes/BattlePushMode';
 import { SlingshotMode } from './modes/SlingshotMode';
+import { RescueMode } from './modes/RescueMode';
 import { DuelMode, DuelRunResult } from './modes/DuelMode';
 import { TrunfoMode, TrunfoResult } from './modes/TrunfoMode';
 import { COLLECTION_MILESTONES, COLLECTION_REWARD } from './modes/duel/Collection';
@@ -62,6 +64,7 @@ const MODE_ICONS: Record<GameModeId, React.ReactNode> = {
   bullet_heaven: <Compass className="h-5 w-5" />,
   battle_push: <Crosshair className="h-5 w-5" />,
   slingshot: <Zap className="h-5 w-5" />,
+  rescue: <LifeBuoy className="h-5 w-5" />,
 };
 
 export default function App() {
@@ -440,7 +443,7 @@ export default function App() {
               <section className="mt-4">
                 <div className="mb-2 flex items-center justify-between px-0.5">
                   <h3 className="font-pixel text-[10px] text-slate-200">
-                    5 MODOS ARCADE
+                    {GAME_MODES.length} MODOS ARCADE
                   </h3>
                   <span className="text-[11px] font-semibold text-slate-400">
                     Com Chefe Final
@@ -529,6 +532,7 @@ export default function App() {
         {screen === 'bullet_heaven' && <BulletHeavenMode {...modeCommonProps} />}
         {screen === 'battle_push' && <BattlePushMode {...modeCommonProps} />}
         {screen === 'slingshot' && <SlingshotMode {...modeCommonProps} />}
+        {screen === 'rescue' && <RescueMode {...modeCommonProps} />}
         {screen === 'trunfo' && (
           <TrunfoMode
             difficulty={save.difficulty}

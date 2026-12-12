@@ -21,7 +21,7 @@ import {
 import { RpsIcon, StarsRow } from '../modes/duel/DuelArt';
 import { audioEngine } from '../engine/audio';
 
-export type TutorialId = 'trunfo' | 'duel' | 'tap_smash' | 'tower_defense' | 'bullet_heaven' | 'battle_push' | 'slingshot';
+export type TutorialId = 'rescue' | 'trunfo' | 'duel' | 'tap_smash' | 'tower_defense' | 'bullet_heaven' | 'battle_push' | 'slingshot';
 
 interface Step {
   title: string;
@@ -46,6 +46,35 @@ const MiniCard: React.FC<{ type: 'pedra' | 'papel' | 'tesoura'; stars?: number; 
 );
 
 const STEPS: Record<TutorialId, Step[]> = {
+  rescue: [
+    {
+      title: 'SALVE AS PESSOAS!',
+      text: 'Toque em quem está caindo dos prédios. O herói voa e pega!',
+      art: (
+        <Big color="#14b8a6">
+          <Pointer className="h-10 w-10 text-slate-950" />
+        </Big>
+      ),
+    },
+    {
+      title: 'NÃO DEIXE CAIR!',
+      text: 'Se alguém chegar no chão, você perde um coração.',
+      art: (
+        <Big color="#ef4444">
+          <Heart className="h-10 w-10 fill-white text-white" />
+        </Big>
+      ),
+    },
+    {
+      title: 'GATINHOS E ESTRELAS!',
+      text: 'Gatinho vale 2. A estrela enche o especial, que salva todo mundo de uma vez!',
+      art: (
+        <Big color="#facc15">
+          <Star className="h-10 w-10 fill-slate-950 text-slate-950" />
+        </Big>
+      ),
+    },
+  ],
   trunfo: [
     {
       title: 'ESCOLHA O NÚMERO MAIOR!',
@@ -306,6 +335,7 @@ const STEPS: Record<TutorialId, Step[]> = {
 };
 
 export const TUTORIAL_TITLE: Record<TutorialId, string> = {
+  rescue: 'Resgate na Cidade',
   trunfo: 'Super Trunfo',
   duel: 'Duelo de Cartas',
   tap_smash: 'Arena Tap-Smash',

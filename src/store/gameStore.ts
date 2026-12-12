@@ -46,6 +46,7 @@ const DEFAULT_SAVE: SaveState = {
     bullet_heaven: 0,
     battle_push: 0,
     slingshot: 0,
+    rescue: 0,
   },
   vibrate: true,
   duelBest: 0,
