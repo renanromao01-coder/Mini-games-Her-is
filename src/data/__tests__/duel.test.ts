@@ -72,3 +72,21 @@ describe('quem vence', () => {
     expect(r.winner).toBe(0);
   });
 });
+
+describe('velocidade (raios)', () => {
+  it('toda carta tem de 1 a 5 raios e o Flash é o mais rápido', () => {
+    for (const c of DUEL_CARDS) {
+      expect(c.vel).toBeGreaterThanOrEqual(1);
+      expect(c.vel).toBeLessThanOrEqual(5);
+    }
+    expect(card('flash').vel).toBe(5);
+    expect(card('flash').vel).toBeGreaterThan(card('superman').vel);
+  });
+
+  it('mesmo tipo e mesmas estrelas: vence quem tem mais raios', () => {
+    // Ciclope (papel 3, 1.1 -> 3) x Loki (papel 3, 1.2 -> 4): Loki
+    const r = resolveDuel(card('cyclops'), card('loki'));
+    expect(r.reason).toBe('speed');
+    expect(r.winner).toBe(1);
+  });
+});

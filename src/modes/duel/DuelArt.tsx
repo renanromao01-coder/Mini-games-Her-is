@@ -124,3 +124,14 @@ export const HenchmanArt: React.FC<{ card: DuelCard }> = ({ card }) => {
     </svg>
   );
 };
+
+/** Raios de velocidade (1 a 5): quem tem mais raios é mais rápido. */
+export const SpeedRow: React.FC<{ vel: number; size?: number }> = ({ vel, size = 12 }) => (
+  <div className="flex items-center justify-center gap-[1px]" aria-label={`Velocidade ${vel}`}>
+    {Array.from({ length: vel }).map((_, i) => (
+      <svg key={i} width={size * 0.85} height={size * 1.1} viewBox="0 0 16 20" aria-hidden>
+        <path d="M10 1 L2 11 H8 L6 19 L14 8 H8 Z" fill="#7dd3fc" stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
+      </svg>
+    ))}
+  </div>
+);

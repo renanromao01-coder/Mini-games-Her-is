@@ -20,6 +20,8 @@ export interface SaveState {
   duelGems: number; // Joias do Infinito (0 a 5)
   duelHideTypes: boolean;
   tutorialsSeen: string[]; // modos cujo tutorial já foi visto
+  duelSeen: string[]; // coleção: cartas do Duelo que já apareceram
+  duelShiny: string[]; // coleção: cartas que já apareceram brilhantes
 }
 
 export interface CapsuleResult {
@@ -50,6 +52,8 @@ const DEFAULT_SAVE: SaveState = {
   duelGems: 0,
   duelHideTypes: false,
   tutorialsSeen: [],
+  duelSeen: [],
+  duelShiny: [],
 };
 
 const freshSave = (): SaveState => ({
@@ -58,7 +62,11 @@ const freshSave = (): SaveState => ({
   highScores: { ...DEFAULT_SAVE.highScores },
   duelAlbum: [],
   tutorialsSeen: [],
+  duelSeen: [],
+  duelShiny: [],
 });
+
+const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
 
@@ -94,7 +102,9 @@ export function loadSaveState(): SaveState {
       duelAlbum: Array.isArray(parsed.duelAlbum) ? parsed.duelAlbum.filter((x) => typeof x === 'string') : [],
       duelGems: Math.min(5, num(parsed.duelGems)),
       duelHideTypes: Boolean(parsed.duelHideTypes),
-      tutorialsSeen: Array.isArray(parsed.tutorialsSeen) ? parsed.tutorialsSeen.filter((x) => typeof x === 'string') : [],
+      tutorialsSeen: strList(parsed.tutorialsSeen),
+      duelSeen: strList(parsed.duelSeen),
+      duelShiny: strList(parsed.duelShiny),
     };
   } catch {
     return freshSave();

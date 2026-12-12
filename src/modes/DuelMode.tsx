@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Heart, Coins, Infinity as InfinityIcon, Flag, Eye, EyeOff, BookOpen } from 'lucide-react';
+import { ArrowLeft, Heart, Coins, Infinity as InfinityIcon, Flag, Eye, EyeOff, BookOpen, Layers } from 'lucide-react';
 import { DIFFICULTY_MAP, DifficultyId } from '../data/characters';
 import {
   ALBUM_ENCOUNTERS,
@@ -19,7 +19,8 @@ import {
 } from '../data/duel';
 import { audioEngine } from '../engine/audio';
 import { CHARGE_END, IMPACT, STRIKE_END, StrikeAnimator } from '../engine/strikeFx';
-import { RpsIcon, StarsRow } from './duel/DuelArt';
+import { RpsIcon, SpeedRow, StarsRow } from './duel/DuelArt';
+import { CollectionView } from './duel/Collection';
 import { CardArt } from './duel/CardArt';
 import { ComicBurst, BurstShape, burstShapeFor } from '../components/ComicBurst';
 import { ModeOverlay } from './ModeOverlay';
@@ -46,7 +47,13 @@ interface DuelModeProps {
   onRunEnd: (r: DuelRunResult) => void;
   onExit: () => void;
   onHowTo: () => void;
+  seen: string[]; // cartas já vistas (coleção)
+  shiny: string[]; // cartas brilhantes já vistas
+  onSeeCards: (ids: string[], shinyIds: string[]) => void;
 }
+
+/** Chance de uma carta entrar brilhante (holográfica): ouro em dobro se você acertar. */
+export const SHINY_CHANCE = 1 / 14;
 
 const ENTER_ANIMS = ['enter-slide', 'enter-drop', 'enter-spin', 'enter-flip', 'enter-zoom'];
 const EXIT_ANIMS = ['exit-fly', 'exit-fall', 'exit-spin'];
@@ -58,6 +65,7 @@ interface Slot {
   enter: string;
   wins: number;
   buff: number;
+  shiny: boolean;
 }
 
 interface Run {
@@ -107,7 +115,7 @@ function drawCard(exclude: string[], recent: string[], partnerOf?: string): stri
 }
 
 function newSlot(id: string): Slot {
-  return { id, key: slotKey++, enter: pick(ENTER_ANIMS), wins: 0, buff: 0 };
+  return { id, key: slotKey++, enter: pick(ENTER_ANIMS), wins: 0, buff: 0, shiny: Math.random() < SHINY_CHANCE };
 }
 
 function freshRun(sub: DuelSub, lives: number): Run {
@@ -138,6 +146,9 @@ export const DuelMode: React.FC<DuelModeProps> = ({
   onRunEnd,
   onExit,
   onHowTo,
+  seen,
+  shiny,
+  onSeeCards,
 }) => {
   const diff = DIFFICULTY_MAP[difficulty];
   const rules = DUEL_DIFFICULTY[difficulty] || DUEL_DIFFICULTY.normal;
@@ -155,6 +166,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
   const [finalCoins, setFinalCoins] = useState(0);
   const [won, setWon] = useState(false);
   const [showAlbum, setShowAlbum] = useState(false);
+  const [showCollection, setShowCollection] = useState(false);
 
   const arenaRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -187,7 +199,16 @@ export const DuelMode: React.FC<DuelModeProps> = ({
   useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
   // Faixa de encontro temático quando as cartas entram.
-  const announceEncounter = useCallback((a: string, b: string) => {
+  const seeRef = useRef(onSeeCards);
+  seeRef.current = onSeeCards;
+  const announceEncounter = useCallback((a: string, b: string, slots?: Slot[]) => {
+    if (slots) {
+      seeRef.current(
+        slots.map((x) => x.id),
+        slots.filter((x) => x.shiny).map((x) => x.id),
+      );
+      if (slots.some((x) => x.shiny)) window.setTimeout(() => audioEngine.playFanfare(), 250);
+    }
     const enc = resolveDuel(DUEL_MAP[a], DUEL_MAP[b]).encounter;
     if (enc) {
       setBanner({ title: enc.title, key: Date.now() });
@@ -207,7 +228,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
     setExitClass('');
     setImpact(null);
     setPhase('choose');
-    announceEncounter(r.slots[0].id, r.slots[1].id);
+    announceEncounter(r.slots[0].id, r.slots[1].id, r.slots);
   };
 
   // ------------------------------------------------------------ escolha
@@ -229,6 +250,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
     let gain = 0;
     if (correct) {
       gain = Math.round((5 + Math.min(streak, 10)) * diff.rewardMult * typeMult) + (enc?.bonus ?? 0);
+      if (run.slots[0].shiny || run.slots[1].shiny) gain *= 2; // carta brilhante: ouro em dobro
     }
     const retire = winner !== null && run.slots[winner].wins + 1 >= 3;
     let gemDone = false;
@@ -388,12 +410,13 @@ export const DuelMode: React.FC<DuelModeProps> = ({
     }
     setRun(r);
     setPhase('choose');
-    announceEncounter(r.slots[0].id, r.slots[1].id);
+    announceEncounter(r.slots[0].id, r.slots[1].id, r.slots);
   };
 
   // ------------------------------------------------------------ telas
   if (phase === 'menu') {
     return (
+      <>
       <DuelMenu
         difficultyLabel={diff.label}
         difficultyColor={diff.color}
@@ -412,7 +435,14 @@ export const DuelMode: React.FC<DuelModeProps> = ({
         onStart={startRun}
         onExit={onExit}
         onHowTo={onHowTo}
+        collectionCount={DUEL_CARDS.filter((c) => seen.includes(c.id)).length}
+        onOpenCollection={() => {
+          audioEngine.playUiClick();
+          setShowCollection(true);
+        }}
       />
+      {showCollection && <CollectionView seen={seen} shiny={shiny} onClose={() => setShowCollection(false)} />}
+      </>
     );
   }
 
@@ -501,6 +531,7 @@ export const DuelMode: React.FC<DuelModeProps> = ({
                   revealed={revealed}
                   buff={slot.buff}
                   wins={slot.wins}
+                  shiny={slot.shiny}
                   onPick={() => choose(i as 0 | 1)}
                   disabled={phase !== 'choose'}
                   stamp={phase === 'result' && isWinner ? (pending!.retire ? 'IMBATÍVEL!' : 'VENCEU!') : null}
@@ -602,11 +633,12 @@ const DuelCardView: React.FC<{
   revealed: boolean;
   buff: number;
   wins: number;
+  shiny?: boolean;
   disabled: boolean;
   picked: boolean;
   stamp: string | null;
   onPick: () => void;
-}> = ({ card, revealed, buff, wins, disabled, picked, stamp, onPick }) => {
+}> = ({ card, revealed, buff, wins, shiny, disabled, picked, stamp, onPick }) => {
   const type = revealed ? card.rps : null;
   const border = type ? RPS_COLOR[type] : '#64748b';
   return (
@@ -614,7 +646,7 @@ const DuelCardView: React.FC<{
       type="button"
       disabled={disabled}
       onClick={onPick}
-      className={`duel-card relative w-full overflow-hidden rounded-xl text-left ${picked ? 'picked' : ''}`}
+      className={`duel-card relative w-full overflow-hidden rounded-xl text-left ${picked ? 'picked' : ''} ${shiny ? 'shiny' : ''}`}
       style={{ ['--type' as string]: border }}
     >
       <div className="flex items-center justify-between gap-1 px-1.5 pt-1">
@@ -636,15 +668,18 @@ const DuelCardView: React.FC<{
         >
           {SIDE_LABEL[card.side]}
         </span>
+        {shiny && <span className="shiny-tag absolute bottom-1 left-1/2 -translate-x-1/2 rounded px-1.5 py-[1px] text-[8px] font-extrabold">BRILHANTE x2</span>}
         {wins > 0 && (
           <span className="absolute right-1 top-1 rounded bg-amber-400 px-1 py-[1px] text-[8px] font-extrabold text-slate-950">
             {wins}/3
           </span>
         )}
       </div>
-      <div className="mt-1">
-        <StarsRow stars={card.stars} buff={buff} />
+      <div className="mt-1 flex items-center justify-center gap-2 px-1">
+        <StarsRow stars={card.stars} buff={buff} size={13} />
+        <SpeedRow vel={card.vel} size={15} />
       </div>
+      {shiny && <div className="holo pointer-events-none absolute inset-0" />}
       <div className="mx-1.5 mb-1.5 mt-1 flex items-center justify-center gap-1 rounded-md border-2 border-[#090d16] py-0.5" style={{ background: type ? RPS_COLOR[type] : '#334155' }}>
         <RpsIcon type={type} size={24} />
         <span className="duel-title text-lg leading-none text-white" style={{ textShadow: '2px 2px 0 #0b1020' }}>
@@ -702,7 +737,16 @@ const ResultPanel: React.FC<{ pending: Pending; cards: [DuelCard, DuelCard]; onN
       </div>
     );
   } else if (winner !== null && outcome.reason === 'speed') {
-    why = <div className="text-center text-xs font-bold text-slate-200">Mesmo tipo e mesmas estrelas: vence o mais rápido!</div>;
+    why = (
+      <div className="text-center text-xs font-bold text-slate-200">
+        Mesmo tipo e mesmas estrelas: vence o mais rápido!
+        <div className="mt-1 flex items-center justify-center gap-3">
+          <SpeedRow vel={cards[0].vel} size={14} />
+          <span className="text-slate-500">x</span>
+          <SpeedRow vel={cards[1].vel} size={14} />
+        </div>
+      </div>
+    );
   } else if (enc && enc.rule.kind !== 'normal') {
     why = null;
   } else {
@@ -761,7 +805,9 @@ const DuelMenu: React.FC<{
   onStart: (sub: DuelSub) => void;
   onExit: () => void;
   onHowTo: () => void;
-}> = ({ onHowTo, difficultyLabel, difficultyColor, target, lives, best, album, gems, hideTypes, showAlbum, onShowAlbum, onToggleHideTypes, onStart, onExit }) => {
+  collectionCount: number;
+  onOpenCollection: () => void;
+}> = ({ onHowTo, collectionCount, onOpenCollection, difficultyLabel, difficultyColor, target, lives, best, album, gems, hideTypes, showAlbum, onShowAlbum, onToggleHideTypes, onStart, onExit }) => {
   const found = ALBUM_ENCOUNTERS.filter((e) => album.includes(e.id)).length;
   return (
     <div className="duel-bg relative flex h-full w-full flex-col">
@@ -856,6 +902,20 @@ const DuelMenu: React.FC<{
           </span>
           <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${hideTypes ? 'bg-rose-500' : 'bg-emerald-500 text-slate-950'}`}>
             {hideTypes ? 'DESAFIO' : 'NORMAL'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenCollection}
+          className="arcade-btn mt-3 flex w-full items-center justify-between rounded-xl bg-[#1e293b] p-3 text-left text-white"
+        >
+          <span className="flex items-center gap-2">
+            <Layers className="h-5 w-5 text-cyan-300" />
+            <span className="text-sm font-extrabold">Coleção de Cartas</span>
+          </span>
+          <span className="font-pixel text-[10px] text-cyan-300 tabular-nums">
+            {collectionCount}/{DUEL_CARDS.length}
           </span>
         </button>
 

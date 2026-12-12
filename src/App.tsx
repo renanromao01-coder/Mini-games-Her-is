@@ -46,6 +46,7 @@ import { BulletHeavenMode } from './modes/BulletHeavenMode';
 import { BattlePushMode } from './modes/BattlePushMode';
 import { SlingshotMode } from './modes/SlingshotMode';
 import { DuelMode, DuelRunResult } from './modes/DuelMode';
+import { COLLECTION_MILESTONES, COLLECTION_REWARD } from './modes/duel/Collection';
 import { UltCutInHost } from './components/UltCutIn';
 import { TutorialId, TutorialOverlay } from './components/Tutorial';
 
@@ -147,6 +148,24 @@ export default function App() {
     const done = saveRef.current.duelGems + 1 >= 6;
     setSave((prev) => ({ ...prev, duelGems: done ? 0 : Math.min(5, prev.duelGems + 1) }));
     return done;
+  }, []);
+
+  // Coleção: registra as cartas vistas e paga +100 de ouro a cada marco (30, 60, 90).
+  const handleDuelSee = useCallback((ids: string[], shinyIds: string[]) => {
+    setSave((prev) => {
+      const newIds = ids.filter((id) => !prev.duelSeen.includes(id));
+      const newShiny = shinyIds.filter((id) => !prev.duelShiny.includes(id));
+      if (newIds.length === 0 && newShiny.length === 0) return prev;
+      const before = prev.duelSeen.length;
+      const after = before + newIds.length;
+      const reached = COLLECTION_MILESTONES.filter((m) => before < m && after >= m).length;
+      return {
+        ...prev,
+        coins: prev.coins + reached * COLLECTION_REWARD,
+        duelSeen: [...prev.duelSeen, ...newIds],
+        duelShiny: [...prev.duelShiny, ...newShiny],
+      };
+    });
   }, []);
 
   const handleToggleVibrate = () => {
@@ -466,6 +485,9 @@ export default function App() {
             onRunEnd={handleDuelEnd}
             onExit={modeCommonProps.onExit}
             onHowTo={() => setTutorial({ id: 'duel' })}
+            seen={save.duelSeen}
+            shiny={save.duelShiny}
+            onSeeCards={handleDuelSee}
           />
         )}
 

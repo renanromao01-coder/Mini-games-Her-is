@@ -1,6 +1,6 @@
 // Modo Duelo: cartas de pedra, papel e tesoura.
 // Tipos diferentes: vale o pedra-papel-tesoura. Tipos iguais: vence quem tem mais estrelas;
-// empate de estrelas: o mais rápido. Encontros temáticos podem mudar a regra.
+// empate de estrelas: o mais rápido (raios na carta). Encontros temáticos podem mudar a regra.
 import { CHARACTER_MAP, CharacterColors, Universe } from './characters';
 
 export type RpsType = 'pedra' | 'papel' | 'tesoura';
@@ -93,6 +93,7 @@ export interface DuelCard {
   rps: RpsType;
   stars: number; // 1 a 5
   speed: number;
+  vel: number; // velocidade mostrada na carta (1 a 5 raios); desempata quando tipo e estrelas são iguais
   colors: CharacterColors;
   boss?: string; // capanga: id do vilão chefe
   strikes: [Strike, Strike, Strike];
@@ -355,7 +356,7 @@ const CHAR_DUEL: Record<string, CharDuelData> = {
 };
 
 // Um capanga para cada vilão: cartas fracas (1 ou 2 estrelas) que aumentam o baralho.
-const HENCHMEN_RAW: Omit<DuelCard, 'base'>[] = [
+const HENCHMEN_RAW: Omit<DuelCard, 'base' | 'vel'>[] = [
   {
     id: 'h_chitauri',
     name: 'Soldado Chitauri',
@@ -550,7 +551,16 @@ const HENCHMEN_RAW: Omit<DuelCard, 'base'>[] = [
   },
 ];
 
-const HENCHMEN: DuelCard[] = HENCHMEN_RAW.map((h) => ({ ...h, base: h.id }));
+/** Converte a velocidade do personagem em raios (1 a 5) para a carta. */
+export function speedToVel(speed: number): number {
+  if (speed < 0.95) return 1;
+  if (speed < 1.1) return 2;
+  if (speed < 1.2) return 3;
+  if (speed < 1.3) return 4;
+  return 5;
+}
+
+const HENCHMEN: DuelCard[] = HENCHMEN_RAW.map((h) => ({ ...h, base: h.id, vel: speedToVel(h.speed) }));
 
 // Título das variações de tipo: cada personagem tem a carta principal e mais duas.
 export const VARIANT_TITLE: Record<RpsType, string> = {
@@ -577,6 +587,7 @@ export const DUEL_CARDS: DuelCard[] = [
         // a versão principal é a mais forte; as variações perdem uma estrela
         stars: main ? d.stars : Math.max(1, d.stars - 1),
         speed: c.speed,
+        vel: speedToVel(c.speed),
         colors: c.colors,
         strikes: d.strikes,
       };
@@ -821,13 +832,13 @@ export function resolveDuel(a: DuelCard, b: DuelCard, buff: [number, number] = [
     if (r.kind === 'winner') return { winner: r.id === a.base ? 0 : 1, reason: 'encounter', encounter: enc, stars };
     if (r.kind === 'tie') return { winner: null, reason: 'encounter', encounter: enc, stars };
     if (r.kind === 'speed')
-      return { winner: a.speed >= b.speed ? 0 : 1, reason: 'encounter', encounter: enc, stars };
+      return { winner: a.vel >= b.vel ? 0 : 1, reason: 'encounter', encounter: enc, stars };
   }
   if (a.rps !== b.rps) {
     return { winner: RPS_BEATS[a.rps] === b.rps ? 0 : 1, reason: 'rps', encounter: enc, stars };
   }
   if (stars[0] !== stars[1]) return { winner: stars[0] > stars[1] ? 0 : 1, reason: 'stars', encounter: enc, stars };
-  if (a.speed !== b.speed) return { winner: a.speed > b.speed ? 0 : 1, reason: 'speed', encounter: enc, stars };
+  if (a.vel !== b.vel) return { winner: a.vel > b.vel ? 0 : 1, reason: 'speed', encounter: enc, stars };
   return { winner: null, reason: 'tie', encounter: enc, stars };
 }
 
