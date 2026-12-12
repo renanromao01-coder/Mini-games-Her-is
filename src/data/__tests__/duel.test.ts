@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { DUEL_CARDS, DUEL_MAP, ENCOUNTERS, RPS_BEATS, resolveDuel } from '../duel';
+import { CHARACTERS } from '../characters';
+
+const card = (id: string) => DUEL_MAP[id];
+
+describe('baralho do Duelo', () => {
+  it('tem 26 personagens em 3 versões e 12 capangas', () => {
+    expect(DUEL_CARDS).toHaveLength(26 * 3 + 12);
+    expect(new Set(DUEL_CARDS.map((c) => c.id)).size).toBe(DUEL_CARDS.length);
+    for (const c of CHARACTERS) {
+      const versions = DUEL_CARDS.filter((d) => d.base === c.id).map((d) => d.rps).sort();
+      expect(versions).toEqual(['papel', 'pedra', 'tesoura']);
+    }
+  });
+
+  it('toda carta tem 3 golpes e estrelas de 1 a 5', () => {
+    for (const c of DUEL_CARDS) {
+      expect(c.strikes).toHaveLength(3);
+      expect(c.stars).toBeGreaterThanOrEqual(1);
+      expect(c.stars).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it('encontros apontam para cartas que existem', () => {
+    for (const e of ENCOUNTERS) {
+      expect(DUEL_MAP[e.a], e.id).toBeTruthy();
+      if (e.b !== '*') expect(DUEL_MAP[e.b], e.id).toBeTruthy();
+      if (e.rule.kind === 'winner') expect([e.a, e.b]).toContain(e.rule.id);
+    }
+  });
+});
+
+describe('quem vence', () => {
+  it('pedra quebra tesoura, tesoura corta papel, papel embrulha pedra', () => {
+    expect(RPS_BEATS).toEqual({ pedra: 'tesoura', tesoura: 'papel', papel: 'pedra' });
+    // Hulk (pedra) x Robin (tesoura): pedra vence mesmo com mais estrelas do outro lado
+    const r = resolveDuel(card('hulk'), card('robin'));
+    expect(r.winner).toBe(0);
+    expect(r.reason).toBe('rps');
+  });
+
+  it('o tipo vale mais que as estrelas', () => {
+    // Coringa (papel, 2 estrelas) x Hulk (pedra, 5 estrelas): papel vence
+    const r = resolveDuel(card('joker'), card('hulk'));
+    expect(r.winner).toBe(0);
+  });
+
+  it('mesmo tipo: mais estrelas vence; depois a velocidade', () => {
+    const r = resolveDuel(card('hulk'), card('aquaman')); // pedra 5 x pedra 3
+    expect(r.winner).toBe(0);
+    expect(r.reason).toBe('stars');
+    const s = resolveDuel(card('robin__papel'), card('joker')); // papel 1 x papel 2
+    expect(s.winner).toBe(1);
+  });
+
+  it('encontros mudam a regra', () => {
+    expect(resolveDuel(card('superman'), card('lexluthor')).winner).toBe(1); // kryptonita
+    expect(resolveDuel(card('joker'), card('batman')).winner).toBe(1); // arqui-inimigos
+    expect(resolveDuel(card('thor'), card('loki')).winner).toBeNull(); // irmãos
+    expect(resolveDuel(card('superman'), card('flash')).winner).toBe(1); // corrida
+    expect(resolveDuel(card('h_doombot'), card('drdoom')).winner).toBe(1); // o chefe manda
+  });
+
+  it('variações também ativam os encontros', () => {
+    expect(resolveDuel(card('batman__pedra'), card('joker__tesoura')).winner).toBe(0);
+    expect(resolveDuel(card('hulk'), card('hulk__papel')).encounter?.id).toBe('espelho');
+  });
+
+  it('bônus de estrela do simbionte conta', () => {
+    const r = resolveDuel(card('aquaman'), card('capamerica'), [1, 0]); // pedra 3+1 x pedra 3
+    expect(r.winner).toBe(0);
+  });
+});
