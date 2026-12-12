@@ -5,8 +5,8 @@ import { CHARACTERS } from '../characters';
 const card = (id: string) => DUEL_MAP[id];
 
 describe('baralho do Duelo', () => {
-  it('tem 26 personagens em 3 versões e 12 capangas', () => {
-    expect(DUEL_CARDS).toHaveLength(26 * 3 + 12);
+  it('tem 26 personagens e 12 capangas, todos em 3 versões', () => {
+    expect(DUEL_CARDS).toHaveLength((26 + 12) * 3);
     expect(new Set(DUEL_CARDS.map((c) => c.id)).size).toBe(DUEL_CARDS.length);
     for (const c of CHARACTERS) {
       const versions = DUEL_CARDS.filter((d) => d.base === c.id).map((d) => d.rps).sort();
@@ -60,6 +60,7 @@ describe('quem vence', () => {
     expect(resolveDuel(card('thor'), card('loki')).winner).toBeNull(); // irmãos
     expect(resolveDuel(card('superman'), card('flash')).winner).toBe(1); // corrida
     expect(resolveDuel(card('h_doombot'), card('drdoom')).winner).toBe(1); // o chefe manda
+    expect(resolveDuel(card('drdoom__pedra'), card('h_doombot__papel')).winner).toBe(0); // vale para as variações
   });
 
   it('variações também ativam os encontros', () => {
@@ -100,5 +101,12 @@ describe('chefes', () => {
     expect(counterOf('pedra')).toBe('papel');
     expect(counterOf('papel')).toBe('tesoura');
     for (const b of BOSSES) expect(DUEL_MAP[b.id]).toBeTruthy();
+  });
+});
+
+describe('coleção', () => {
+  it('o último marco da coleção é o total de cartas', async () => {
+    const { COLLECTION_MILESTONES } = await import('../../modes/duel/Collection');
+    expect(COLLECTION_MILESTONES[COLLECTION_MILESTONES.length - 1]).toBe(DUEL_CARDS.length);
   });
 });

@@ -593,7 +593,12 @@ export const DUEL_CARDS: DuelCard[] = [
       };
     });
   }),
-  ...HENCHMEN,
+  // Capangas também em 3 versões (a principal + duas com os outros tipos; mesmas estrelas).
+  ...HENCHMEN.flatMap((h) =>
+    RPS_ALL.map((rps): DuelCard =>
+      rps === h.rps ? h : { ...h, id: `${h.id}__${rps}`, rps, variant: VARIANT_TITLE[rps] },
+    ),
+  ),
 ];
 
 export const DUEL_MAP: Record<string, DuelCard> = Object.fromEntries(DUEL_CARDS.map((c) => [c.id, c]));

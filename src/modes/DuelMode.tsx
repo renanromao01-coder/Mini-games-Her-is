@@ -1088,7 +1088,7 @@ const DuelMenu: React.FC<{
             ))}
           </div>
         </div>
-        <p className="mt-3 pb-4 text-center text-[11px] text-slate-500">{DUEL_CARDS.length} cartas: 26 personagens em 3 versões e 12 capangas</p>
+        <p className="mt-3 pb-4 text-center text-[11px] text-slate-500">{DUEL_CARDS.length} cartas: 26 personagens e 12 capangas, cada um em 3 versões</p>
       </div>
     </div>
   );

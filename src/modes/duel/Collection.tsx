@@ -1,4 +1,4 @@
-// Coleção de cartas do Duelo: as 90 cartas, apagadas até aparecerem numa partida.
+// Coleção de cartas do Duelo: todas as cartas (114), apagadas até aparecerem numa partida.
 // Cartas que já apareceram brilhantes ganham o brilho holográfico na coleção.
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
@@ -6,7 +6,7 @@ import { DUEL_CARDS, DuelCard, RPS_COLOR, RPS_LABEL } from '../../data/duel';
 import { CardArt } from './CardArt';
 import { RpsIcon, SpeedRow, StarsRow } from './DuelArt';
 
-export const COLLECTION_MILESTONES = [30, 60, 90];
+export const COLLECTION_MILESTONES = [30, 60, 90, 114];
 export const COLLECTION_REWARD = 100;
 
 type Filter = 'all' | 'hero' | 'villain' | 'henchman' | 'shiny';
