@@ -46,11 +46,12 @@ import { BulletHeavenMode } from './modes/BulletHeavenMode';
 import { BattlePushMode } from './modes/BattlePushMode';
 import { SlingshotMode } from './modes/SlingshotMode';
 import { DuelMode, DuelRunResult } from './modes/DuelMode';
+import { TrunfoMode, TrunfoResult } from './modes/TrunfoMode';
 import { COLLECTION_MILESTONES, COLLECTION_REWARD } from './modes/duel/Collection';
 import { UltCutInHost } from './components/UltCutIn';
 import { TutorialId, TutorialOverlay } from './components/Tutorial';
 
-type Screen = 'hub' | 'gallery' | 'duel' | GameModeId;
+type Screen = 'hub' | 'gallery' | 'duel' | 'trunfo' | GameModeId;
 
 const MODE_ICONS: Record<GameModeId, React.ReactNode> = {
   tap_smash: <Hand className="h-5 w-5" />,
@@ -166,6 +167,10 @@ export default function App() {
         duelShiny: [...prev.duelShiny, ...newShiny],
       };
     });
+  }, []);
+
+  const handleTrunfoEnd = useCallback((r: TrunfoResult) => {
+    setSave((prev) => ({ ...prev, coins: prev.coins + r.coins, trunfoWins: prev.trunfoWins + (r.won ? 1 : 0) }));
   }, []);
 
   const handleBossDefeated = useCallback((id: string) => {
@@ -382,6 +387,31 @@ export default function App() {
                 </button>
               </section>
 
+              {/* Super Trunfo */}
+              <section className="mt-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.playUiClick();
+                    if (!save.tutorialsSeen.includes('trunfo')) setTutorial({ id: 'trunfo', then: 'trunfo' });
+                    else setScreen('trunfo');
+                  }}
+                  className="arcade-btn relative flex w-full items-center gap-3 overflow-hidden rounded-xl bg-gradient-to-r from-[#3b1d06] to-[#1c2747] p-3 text-left"
+                >
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border-3 border-[#090d16] bg-orange-400 text-slate-950">
+                    <Trophy className="h-7 w-7" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="duel-title text-2xl leading-none text-orange-300">SUPER TRUNFO</div>
+                    <p className="mt-0.5 text-[11px] font-semibold text-slate-200">Escolha o número maior e leve a carta!</p>
+                    <div className="mt-1 text-[10px] font-bold text-slate-400 tabular-nums">
+                      {save.trunfoWins > 0 ? `${save.trunfoWins} vitórias` : 'Contra o computador'}
+                    </div>
+                  </div>
+                  <Play className="h-4 w-4 shrink-0 text-slate-300" />
+                </button>
+              </section>
+
               {/* 5 Playable Touch Modes */}
               <section className="mt-4">
                 <div className="mb-2 flex items-center justify-between px-0.5">
@@ -475,6 +505,15 @@ export default function App() {
         {screen === 'bullet_heaven' && <BulletHeavenMode {...modeCommonProps} />}
         {screen === 'battle_push' && <BattlePushMode {...modeCommonProps} />}
         {screen === 'slingshot' && <SlingshotMode {...modeCommonProps} />}
+        {screen === 'trunfo' && (
+          <TrunfoMode
+            difficulty={save.difficulty}
+            vibrate={save.vibrate}
+            onRunEnd={handleTrunfoEnd}
+            onExit={modeCommonProps.onExit}
+            onHowTo={() => setTutorial({ id: 'trunfo' })}
+          />
+        )}
         {screen === 'duel' && (
           <DuelMode
             difficulty={save.difficulty}

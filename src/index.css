@@ -474,3 +474,20 @@
   animation-fill-mode: forwards;
 }
 @keyframes reticle-close { from { transform: scale(1.6); opacity: 0.4; } to { transform: scale(0.35); opacity: 1; border-width: 8px; } }
+
+/* ===================== SUPER TRUNFO ===================== */
+.trunfo-card {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent, #1c2747) 35%, #1c2747), #111830);
+  border: 4px solid #fbbf24;
+  box-shadow: 0 0 0 3px #090d16, 0 6px 0 #090d16;
+  animation: enter-flip 0.5s ease-out both;
+}
+.trunfo-card.face-down { background: repeating-linear-gradient(45deg, #b45309 0 12px, #92400e 12px 24px); --accent: #92400e; }
+.trunfo-card.super { border-color: #f472b6; animation: enter-flip 0.5s ease-out both, shiny-border 2.4s linear infinite; }
+.trunfo-card.win { box-shadow: 0 0 0 3px #090d16, 0 0 0 7px #4ade80, 0 0 26px #4ade80; }
+.trunfo-attr { background: #1e293b; transition: transform 0.1s ease; }
+.trunfo-attr.pickable { background: #24345e; }
+.trunfo-attr.pickable:active { transform: scale(0.97); }
+.trunfo-attr.chosen { background: #fde047; }
+.trunfo-attr.chosen span { color: #0b1020 !important; }
+.trunfo-hurt { animation: fx-knock 0.4s ease-out both; }

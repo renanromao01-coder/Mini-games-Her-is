@@ -21,7 +21,7 @@ import {
 import { RpsIcon, StarsRow } from '../modes/duel/DuelArt';
 import { audioEngine } from '../engine/audio';
 
-export type TutorialId = 'duel' | 'tap_smash' | 'tower_defense' | 'bullet_heaven' | 'battle_push' | 'slingshot';
+export type TutorialId = 'trunfo' | 'duel' | 'tap_smash' | 'tower_defense' | 'bullet_heaven' | 'battle_push' | 'slingshot';
 
 interface Step {
   title: string;
@@ -46,6 +46,44 @@ const MiniCard: React.FC<{ type: 'pedra' | 'papel' | 'tesoura'; stars?: number; 
 );
 
 const STEPS: Record<TutorialId, Step[]> = {
+  trunfo: [
+    {
+      title: 'ESCOLHA O NÚMERO MAIOR!',
+      text: 'Na sua vez, toque no atributo da sua carta que tem o número mais alto.',
+      art: (
+        <Big color="#f59e0b">
+          <Pointer className="h-10 w-10 text-slate-950" />
+        </Big>
+      ),
+    },
+    {
+      title: 'QUEM TIVER MAIS, LEVA!',
+      text: 'O maior número ganha as duas cartas. Empate: as cartas vão para o monte do meio.',
+      art: (
+        <Big color="#22c55e">
+          <Trophy className="h-10 w-10 text-slate-950" />
+        </Big>
+      ),
+    },
+    {
+      title: 'SUPER TRUNFO!',
+      text: 'O Superman vence todas as cartas, menos as do grupo A (Lex, Darkseid e Adão Negro).',
+      art: (
+        <Big color="#f472b6">
+          <Star className="h-10 w-10 fill-white text-white" />
+        </Big>
+      ),
+    },
+    {
+      title: 'FIQUE COM TODAS!',
+      text: 'Ganha quem pegar todas as cartas, ou tiver mais no fim das rodadas.',
+      art: (
+        <Big color="#a855f7">
+          <Sparkles className="h-10 w-10 text-white" />
+        </Big>
+      ),
+    },
+  ],
   duel: [
     {
       title: 'DUAS CARTAS VÃO BRIGAR!',
@@ -268,6 +306,7 @@ const STEPS: Record<TutorialId, Step[]> = {
 };
 
 export const TUTORIAL_TITLE: Record<TutorialId, string> = {
+  trunfo: 'Super Trunfo',
   duel: 'Duelo de Cartas',
   tap_smash: 'Arena Tap-Smash',
   tower_defense: 'Tower Defense',

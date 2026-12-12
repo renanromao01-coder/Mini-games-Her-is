@@ -23,6 +23,7 @@ export interface SaveState {
   duelSeen: string[]; // coleção: cartas do Duelo que já apareceram
   duelShiny: string[]; // coleção: cartas que já apareceram brilhantes
   duelBosses: string[]; // chefes do Duelo já derrotados
+  trunfoWins: number; // partidas de Super Trunfo vencidas
 }
 
 export interface CapsuleResult {
@@ -56,6 +57,7 @@ const DEFAULT_SAVE: SaveState = {
   duelSeen: [],
   duelShiny: [],
   duelBosses: [],
+  trunfoWins: 0,
 };
 
 const freshSave = (): SaveState => ({
@@ -109,6 +111,7 @@ export function loadSaveState(): SaveState {
       duelSeen: strList(parsed.duelSeen),
       duelShiny: strList(parsed.duelShiny),
       duelBosses: strList(parsed.duelBosses),
+      trunfoWins: num(parsed.trunfoWins),
     };
   } catch {
     return freshSave();
