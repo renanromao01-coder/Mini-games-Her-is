@@ -4,6 +4,7 @@ import { getScaledStats, MODE_BOSSES } from '../data/characters';
 import { CombatTarget, executeCharacterUltimate } from '../engine/abilities';
 import { isCinematicPaused, playUltCinematic } from '../engine/cinematic';
 import { useRunDifficulty } from '../engine/runDifficulty';
+import { getPassive, passiveHurt, passiveUltGain } from '../data/passives';
 import { audioEngine } from '../engine/audio';
 import { drawCharacterSprite, getEnemySprite } from '../engine/sprites';
 import { VFXManager } from '../engine/vfx';
@@ -33,6 +34,8 @@ export const SlingshotMode: React.FC<ModeProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stats = getScaledStats(activeChar, activeLevel);
   const diff = useRunDifficulty(difficulty);
+  const passive = getPassive(activeChar.id);
+  const ultK = diff.ultMult * passiveUltGain(passive);
   const bossDef = MODE_BOSSES.slingshot;
 
   const [hud, setHud] = useState({
@@ -98,6 +101,7 @@ export const SlingshotMode: React.FC<ModeProps> = ({
         originX: s.hx,
         originY: s.hy,
         tapCount: 1,
+        hpFrac: s.hp / 100,
         targets: s.enemies,
         vfx: s.vfx,
         onDamage: (target, amount, color, isCrit) => {
@@ -154,7 +158,7 @@ export const SlingshotMode: React.FC<ModeProps> = ({
       wave: 1,
       score: 0,
       combo: 0,
-      ult: 25,
+      ult: Math.max(25, passive.ultStart ?? 0),
       bossWarningTimer: 0,
       enemies: [],
       vfx: new VFXManager(),
@@ -235,6 +239,9 @@ export const SlingshotMode: React.FC<ModeProps> = ({
       const frozen = s.vfx.update(dt);
 
       if (!s.ended && !frozen) {
+        // Passiva: regeneração e especial que carrega sozinho
+        if (passive.regen) s.hp = Math.min(100, s.hp + passive.regen * dt);
+        if (passive.ultPerSec) s.ult = Math.min(100, s.ult + passive.ultPerSec * dt * ultK);
         if (s.bossWarningTimer > 0) s.bossWarningTimer = Math.max(0, s.bossWarningTimer - dt);
 
         if (s.wave < TOTAL_WAVES) {
@@ -324,7 +331,7 @@ export const SlingshotMode: React.FC<ModeProps> = ({
 
           if (e.hp <= 0) {
             s.score += (e.isBoss ? 520 : 30) + s.combo * 5;
-            s.ult = Math.min(100, s.ult + (e.isBoss ? 40 : 8) * diff.ultMult);
+            s.ult = Math.min(100, s.ult + (e.isBoss ? 40 : 8) * ultK);
             s.vfx.spawnParticles(e.x, e.y, e.isBoss ? 36 : 12, e.isBoss ? bossDef.accent : '#facc15', 180, 4);
             if (e.isBoss) {
               s.vfx.triggerShake(16);
@@ -386,11 +393,11 @@ export const SlingshotMode: React.FC<ModeProps> = ({
             e.attackCd = (e.attackCd ?? 2.6) - dt;
             if (e.attackCd <= 0) {
               e.attackCd = Math.max(1.8, 3.0 / diff.spawnMult);
-              const bossDmg = Math.round(10 * diff.dmgMult);
+              const bossDmg = passiveHurt(passive, Math.round(10 * diff.dmgMult));
               s.hp = Math.max(0, s.hp - bossDmg);
               s.vfx.addEffect({ kind: 'tentacles', x: s.hx, y: s.hy, color: '#090d16', color2: '#ef4444', life: 0.36 });
               s.vfx.triggerShake(8);
-              s.vfx.addPopup(s.hx, s.hy - 18, `-${bossDmg}`, '#ef4444', 1.1);
+              s.vfx.addPopup(s.hx, s.hy - 18, bossDmg ? `-${bossDmg}` : 'DESVIOU!', '#ef4444', 1.1);
               audioEngine.playCharacterSound(bossDef.charId, 'tap');
               if (s.enemies.length < 6) {
                 spawnCommon(s, e.y + 34);
@@ -409,7 +416,7 @@ export const SlingshotMode: React.FC<ModeProps> = ({
           } else {
             e.y += e.speed * dt;
             if (e.y >= s.height - 28) {
-              const dmg = Math.round(14 * diff.dmgMult);
+              const dmg = passiveHurt(passive, Math.round(14 * diff.dmgMult));
               s.hp = Math.max(0, s.hp - dmg);
               s.vfx.triggerShake(9);
               s.vfx.triggerFlash('#ef4444', 0.35);

@@ -1,3 +1,5 @@
+import { buzz } from './haptics';
+
 export interface Particle {
   x: number;
   y: number;
@@ -67,7 +69,24 @@ export interface VisualEffect {
   points?: Array<{ x: number; y: number }>;
 }
 
+/** Balão de onomatopeia desenhado no canvas (golpes fortes nos modos arcade). */
+export interface ComicWord {
+  x: number;
+  y: number;
+  word: string;
+  color: string;
+  life: number;
+  maxLife: number;
+  rot: number;
+  spikes: number[];
+}
+
+const COMIC_WORDS = ['POW!', 'BAM!', 'WHAM!', 'ZAP!', 'BOOM!', 'KA-POW!', 'SMASH!', 'CRASH!', 'THWACK!'];
+const COMIC_FILLS = ['#fde047', '#ffffff', '#fb923c', '#67e8f9', '#f9a8d4'];
+
 export class VFXManager {
+  comics: ComicWord[] = [];
+  private lastComic = 0;
   particles: Particle[] = [];
   popups: DamagePopup[] = [];
   cracks: GroundCrack[] = [];
@@ -79,6 +98,25 @@ export class VFXManager {
 
   triggerShake(amount: number) {
     this.shake = Math.min(18, Math.max(this.shake, amount));
+    if (amount >= 9) buzz(amount >= 14 ? [60, 30, 40] : 35);
+  }
+
+  /** Balão de quadrinho no ponto (x, y). Sem palavra: sorteia uma. */
+  addComic(x: number, y: number, word?: string, color = '#ef4444') {
+    if (this.comics.length > 3) this.comics.shift();
+    const spikes = Array.from({ length: 24 }, (_, i) => (i % 2 ? 0.68 + Math.random() * 0.06 : 1 + Math.random() * 0.18));
+    this.comics.push({
+      // fica sempre visível, mesmo com o inimigo colado na borda
+      x: Math.max(52, x),
+      y: Math.max(48, y),
+      word: word ?? COMIC_WORDS[Math.floor(Math.random() * COMIC_WORDS.length)],
+      color,
+      life: 0.75,
+      maxLife: 0.75,
+      rot: (Math.random() - 0.5) * 0.4,
+      spikes,
+    });
+    buzz(20);
   }
 
   triggerHitstop(seconds: number) {
@@ -91,6 +129,14 @@ export class VFXManager {
   }
 
   addPopup(x: number, y: number, text: string, color = '#fef08a', scale = 1) {
+    // Golpe crítico: além do número, um balão de quadrinho (no máximo a cada 0,4 s).
+    if (scale >= 1.2) {
+      const now = performance.now();
+      if (now - this.lastComic > 400) {
+        this.lastComic = now;
+        this.addComic(x, y - 26, undefined, color === '#fef08a' ? '#ef4444' : color);
+      }
+    }
     this.popups.push({
       x: x + (Math.random() - 0.5) * 16,
       y: y - 8,
@@ -185,6 +231,12 @@ export class VFXManager {
       }
       d.y += d.vy * dt;
       d.vy *= 0.92;
+    }
+
+    for (let i = this.comics.length - 1; i >= 0; i--) {
+      const c = this.comics[i];
+      c.life -= dt;
+      if (c.life <= 0) this.comics.splice(i, 1);
     }
 
     for (let i = this.cracks.length - 1; i >= 0; i--) {
@@ -589,6 +641,55 @@ export class VFXManager {
       ctx.fillText(d.text, Math.round(d.x), Math.round(d.y));
     }
     ctx.restore();
+
+    // 3b. Balões de onomatopeia
+    for (const c of this.comics) {
+      const t = 1 - c.life / c.maxLife; // 0 → 1
+      const pop = t < 0.15 ? t / 0.15 * 1.25 : t < 0.25 ? 1.25 - (t - 0.15) * 2.5 : 1;
+      const alpha = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
+      const fill = COMIC_FILLS[Math.abs(Math.round(c.spikes[0] * 100)) % COMIC_FILLS.length];
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(c.x, c.y - t * 10);
+      ctx.rotate(c.rot);
+      ctx.scale(pop, pop);
+      const rx = 44;
+      const ry = 30;
+      const path = () => {
+        ctx.beginPath();
+        c.spikes.forEach((k, i) => {
+          const a = (i / c.spikes.length) * Math.PI * 2;
+          const px = Math.cos(a) * rx * k;
+          const py = Math.sin(a) * ry * k;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+      };
+      ctx.fillStyle = '#090d16';
+      ctx.save();
+      ctx.translate(4, 5);
+      path();
+      ctx.fill();
+      ctx.restore();
+      path();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#090d16';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      const size = c.word.length > 6 ? 17 : 21;
+      ctx.font = `${size}px Bangers, "Press Start 2P", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#090d16';
+      ctx.strokeText(c.word, 0, 1);
+      ctx.fillStyle = c.color;
+      ctx.fillText(c.word, 0, 1);
+      ctx.restore();
+    }
 
     // 4. Fullscreen flash (e.g. Thanos Snap white flash / Wolverine Berserker red flash)
     if (this.flashAlpha > 0.01) {

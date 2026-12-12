@@ -4,6 +4,7 @@ import { getScaledStats, MODE_BOSSES } from '../data/characters';
 import { CombatTarget, executeCharacterUltimate } from '../engine/abilities';
 import { isCinematicPaused, playUltCinematic } from '../engine/cinematic';
 import { useRunDifficulty } from '../engine/runDifficulty';
+import { getPassive, passiveHurt, passiveUltGain } from '../data/passives';
 import { audioEngine } from '../engine/audio';
 import { drawCharacterSprite, getEnemySprite } from '../engine/sprites';
 import { VFXManager } from '../engine/vfx';
@@ -64,6 +65,8 @@ export const BulletHeavenMode: React.FC<ModeProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stats = getScaledStats(activeChar, activeLevel);
   const diff = useRunDifficulty(difficulty);
+  const passive = getPassive(activeChar.id);
+  const ultK = diff.ultMult * passiveUltGain(passive);
   const bossDef = MODE_BOSSES.bullet_heaven;
 
   const [hud, setHud] = useState({
@@ -172,6 +175,7 @@ export const BulletHeavenMode: React.FC<ModeProps> = ({
         originX: s.px,
         originY: s.py,
         tapCount: 1,
+        hpFrac: s.hp / s.maxHp,
         targets: s.enemies,
         vfx: s.vfx,
         onDamage: (target, amount, color, isCrit) => {
@@ -225,7 +229,7 @@ export const BulletHeavenMode: React.FC<ModeProps> = ({
       xp: 0,
       xpNeed: 28,
       score: 0,
-      ult: 30,
+      ult: Math.max(30, passive.ultStart ?? 0),
       timeLeft: SURVIVE_SECONDS,
       bossSpawned: false,
       bossWarningTimer: 0,
@@ -273,6 +277,9 @@ export const BulletHeavenMode: React.FC<ModeProps> = ({
       const hitstopFrozen = s.vfx.update(dt);
 
       if (!s.ended && !s.paused && !hitstopFrozen) {
+        // Passiva: regeneração e especial que carrega sozinho
+        if (passive.regen) s.hp = Math.min(s.maxHp, s.hp + passive.regen * dt);
+        if (passive.ultPerSec) s.ult = Math.min(100, s.ult + passive.ultPerSec * dt * ultK);
         if (s.bossWarningTimer > 0) s.bossWarningTimer = Math.max(0, s.bossWarningTimer - dt);
 
         if (!s.bossSpawned) {
@@ -424,8 +431,15 @@ export const BulletHeavenMode: React.FC<ModeProps> = ({
           }
         }
 
-        const hurtPlayer = (hitDmg: number) => {
+        const hurtPlayer = (rawDmg: number) => {
           if (s.invuln > 0) return;
+          const hitDmg = passiveHurt(passive, rawDmg);
+          if (hitDmg === 0) {
+            // Passiva de desvio (Homem-Aranha, Loki, Robin)
+            s.invuln = 0.4;
+            s.vfx.addPopup(s.px, s.py - 18, 'DESVIOU!', '#7dd3fc', 1);
+            return;
+          }
           s.hp = Math.max(0, s.hp - hitDmg);
           s.invuln = 0.55;
           s.vfx.triggerShake(8);
@@ -480,7 +494,7 @@ export const BulletHeavenMode: React.FC<ModeProps> = ({
           if (e.hitFlash > 0) e.hitFlash -= dt;
           if (e.hp <= 0) {
             s.score += e.isBoss ? 550 : 20;
-            s.ult = Math.min(100, s.ult + (e.isBoss ? 40 : 6) * diff.ultMult);
+            s.ult = Math.min(100, s.ult + (e.isBoss ? 40 : 6) * ultK);
             s.gems.push({ x: e.x, y: e.y, val: e.isBoss ? 40 : 8 });
             s.vfx.spawnParticles(e.x, e.y, e.isBoss ? 36 : 8, e.isBoss ? bossDef.accent : '#facc15', 160, 4);
             if (e.isBoss) {

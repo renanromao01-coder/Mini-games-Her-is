@@ -1,3 +1,4 @@
+import { getPassive } from '../data/passives';
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowUpCircle, Check, Lock, Coins, Volume2 } from 'lucide-react';
 import { CHARACTERS, CharacterDef, getScaledStats } from '../data/characters';
@@ -158,6 +159,12 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
             <span className="font-bold text-rose-400">Ult ({inspected.ultTitle}):</span>{' '}
             {inspected.ultDesc}
           </div>
+          {getPassive(inspected.id).title && (
+            <div>
+              <span className="font-bold text-emerald-300">Passiva ({getPassive(inspected.id).title}):</span>{' '}
+              {getPassive(inspected.id).desc}
+            </div>
+          )}
         </div>
 
         {/* Action Row */}

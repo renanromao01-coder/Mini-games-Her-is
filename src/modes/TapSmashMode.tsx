@@ -9,6 +9,7 @@ import {
 } from '../engine/abilities';
 import { isCinematicPaused, playUltCinematic } from '../engine/cinematic';
 import { useRunDifficulty } from '../engine/runDifficulty';
+import { getPassive, passiveHurt, passiveUltGain } from '../data/passives';
 import { audioEngine } from '../engine/audio';
 import { drawCharacterSprite, getEnemySprite } from '../engine/sprites';
 import { VFXManager } from '../engine/vfx';
@@ -37,6 +38,8 @@ export const TapSmashMode: React.FC<ModeProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stats = getScaledStats(activeChar, activeLevel);
   const diff = useRunDifficulty(difficulty);
+  const passive = getPassive(activeChar.id);
+  const ultK = diff.ultMult * passiveUltGain(passive);
   const bossDef = MODE_BOSSES.tap_smash;
 
   const [hud, setHud] = useState({
@@ -100,6 +103,7 @@ export const TapSmashMode: React.FC<ModeProps> = ({
         originX: s.width / 2,
         originY: defY,
         tapCount: s.tapCount,
+        hpFrac: s.hp / s.maxHp,
         targets: s.enemies,
         vfx: s.vfx,
         onDamage: (target, amount, color, isCrit) => {
@@ -153,7 +157,7 @@ export const TapSmashMode: React.FC<ModeProps> = ({
       maxHp: 100,
       wave: 1,
       score: 0,
-      ult: 25,
+      ult: Math.max(25, passive.ultStart ?? 0),
       tapCount: 0,
       spawnTimer: 0.4,
       waveSpawned: 0,
@@ -237,6 +241,9 @@ export const TapSmashMode: React.FC<ModeProps> = ({
       const frozenByHitstop = s.vfx.update(dt);
 
       if (!s.ended && !frozenByHitstop) {
+        // Passiva: regeneração e especial que carrega sozinho
+        if (passive.regen) s.hp = Math.min(s.maxHp, s.hp + passive.regen * dt);
+        if (passive.ultPerSec) s.ult = Math.min(100, s.ult + passive.ultPerSec * dt * ultK);
         if (s.timeFreeze > 0) s.timeFreeze = Math.max(0, s.timeFreeze - dt);
         if (s.bossWarningTimer > 0) s.bossWarningTimer = Math.max(0, s.bossWarningTimer - dt);
 
@@ -288,7 +295,7 @@ export const TapSmashMode: React.FC<ModeProps> = ({
 
           if (e.hp <= 0) {
             s.score += e.isBoss ? 500 : 25;
-            s.ult = Math.min(100, s.ult + (e.isBoss ? 40 : 7) * diff.ultMult);
+            s.ult = Math.min(100, s.ult + (e.isBoss ? 40 : 7) * ultK);
             s.vfx.spawnParticles(e.x, e.y, e.isBoss ? 36 : 10, e.isBoss ? bossDef.accent : '#facc15', 190, e.isBoss ? 6 : 4);
             if (e.isBoss) {
               s.vfx.triggerShake(16);
@@ -330,7 +337,7 @@ export const TapSmashMode: React.FC<ModeProps> = ({
             if (e.attackTimer <= 0) {
               e.attackTimer = Math.max(1.7, 3.0 / diff.spawnMult);
               // Purple Power Stone blast toward defense line + summon 2 drones!
-              const bossDmg = Math.round(10 * diff.dmgMult);
+              const bossDmg = passiveHurt(passive, Math.round(10 * diff.dmgMult));
               s.hp = Math.max(0, s.hp - bossDmg);
               s.vfx.addEffect({
                 kind: 'beam',
@@ -344,7 +351,7 @@ export const TapSmashMode: React.FC<ModeProps> = ({
                 life: 0.35,
               });
               s.vfx.triggerShake(8);
-              s.vfx.addPopup(s.width / 2, defenseY - 14, `-${bossDmg}`, '#c084fc', 1.15);
+              s.vfx.addPopup(s.width / 2, defenseY - 14, bossDmg ? `-${bossDmg}` : 'DESVIOU!', '#c084fc', 1.15);
               audioEngine.playCharacterSound(bossDef.charId, 'tap');
               if (s.enemies.length < 7) {
                 spawnCommon(s, e.y + 24);
@@ -365,11 +372,11 @@ export const TapSmashMode: React.FC<ModeProps> = ({
             e.y += spd * dt;
             e.x = Math.max(24, Math.min(s.width - 24, e.x));
             if (e.y >= defenseY) {
-              const dmgToBase = Math.round(12 * diff.dmgMult);
+              const dmgToBase = passiveHurt(passive, Math.round(12 * diff.dmgMult));
               s.hp = Math.max(0, s.hp - dmgToBase);
               s.vfx.triggerShake(10);
               s.vfx.triggerFlash('#ef4444', 0.35);
-              s.vfx.addPopup(e.x, defenseY - 10, `-${dmgToBase}`, '#f87171', 1.1);
+              s.vfx.addPopup(e.x, defenseY - 10, dmgToBase ? `-${dmgToBase}` : 'DESVIOU!', '#f87171', 1.1);
               audioEngine.playHit();
               s.enemies.splice(i, 1);
               if (s.hp <= 0 && !s.ended) {
@@ -539,6 +546,7 @@ export const TapSmashMode: React.FC<ModeProps> = ({
       originX: s.width / 2,
       originY: s.height - 54,
       tapCount: s.tapCount,
+        hpFrac: s.hp / s.maxHp,
       targets: s.enemies,
       vfx: s.vfx,
       onDamage: (target: CombatTarget, amount: number, color?: string, isCrit?: boolean) => {
@@ -558,7 +566,7 @@ export const TapSmashMode: React.FC<ModeProps> = ({
         : executeCharacterTap(abilityCtx, x, y);
 
     if (hits > 0) {
-      s.ult = Math.min(100, s.ult + hits * 4 * diff.ultMult);
+      s.ult = Math.min(100, s.ult + hits * 4 * ultK);
     }
   };
 

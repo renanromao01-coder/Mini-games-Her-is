@@ -51,6 +51,8 @@ import { COLLECTION_MILESTONES, COLLECTION_REWARD } from './modes/duel/Collectio
 import { UltCutInHost } from './components/UltCutIn';
 import { TutorialId, TutorialOverlay } from './components/Tutorial';
 import { Mutator, rollRunMutator } from './engine/runDifficulty';
+import { setHaptics } from './engine/haptics';
+import { getPassive } from './data/passives';
 
 type Screen = 'hub' | 'gallery' | 'duel' | 'trunfo' | GameModeId;
 
@@ -81,12 +83,14 @@ export default function App() {
 
   useEffect(() => {
     audioEngine.setMuted(save.muted);
+    setHaptics(save.vibrate);
     persistSaveState(save);
   }, [save]);
 
   const activeChar = CHARACTER_MAP[save.activeId] || CHARACTERS[0];
   const activeLevel = save.levels[activeChar.id] || 1;
   const activeStats = getScaledStats(activeChar, activeLevel);
+  const activePassive = getPassive(activeChar.id);
   const currentDiff = DIFFICULTY_MAP[save.difficulty] || DIFFICULTY_MAP.normal;
 
   const unlockedChars = useMemo(
@@ -306,6 +310,12 @@ export default function App() {
                     <div className="mt-1 truncate text-[11px] text-slate-400">
                       Ult: {activeChar.ultTitle}
                     </div>
+                    {activePassive.title && (
+                      <div className="mt-0.5 text-[11px] leading-tight text-emerald-300">
+                        <span className="font-extrabold">Passiva: {activePassive.title}</span>
+                        <span className="text-slate-400"> · {activePassive.desc}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 

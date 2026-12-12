@@ -1,4 +1,5 @@
 import { CharacterDef } from '../data/characters';
+import { getPassive } from '../data/passives';
 import { audioEngine } from './audio';
 import { VFXManager } from './vfx';
 
@@ -30,6 +31,7 @@ export interface AbilityContext {
   onDamage: (target: CombatTarget, amount: number, color?: string, isCrit?: boolean) => void;
   onHealBase?: (amount: number) => void;
   onTimeFreeze?: (seconds: number) => void;
+  hpFrac?: number; // vida atual / máxima do jogador (para a Fúria do Hulk)
 }
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
@@ -93,7 +95,7 @@ function hitLine(
 /**
  * Executes the character-exclusive TAP attack at (tx, ty)
  */
-export function executeCharacterTap(ctx: AbilityContext, tx: number, ty: number): number {
+function tapImpl(ctx: AbilityContext, tx: number, ty: number): number {
   const { char, vfx, originX, originY, tapCount } = ctx;
   audioEngine.playCharacterSound(char.id, 'tap');
 
@@ -444,7 +446,7 @@ export function executeCharacterTap(ctx: AbilityContext, tx: number, ty: number)
 /**
  * Executes the character-exclusive SWIPE attack from (x1, y1) to (x2, y2)
  */
-export function executeCharacterSwipe(
+function swipeImpl(
   ctx: AbilityContext,
   x1: number,
   y1: number,
@@ -540,7 +542,7 @@ export function executeCharacterSwipe(
 /**
  * Executes the full-screen character-exclusive ULTIMATE!
  */
-export function executeCharacterUltimate(ctx: AbilityContext): number {
+function ultimateImpl(ctx: AbilityContext): number {
   const { char, vfx, width, height } = ctx;
   audioEngine.playCharacterSound(char.id, 'ult');
   vfx.triggerShake(15);
@@ -757,4 +759,45 @@ export function executeCharacterUltimate(ctx: AbilityContext): number {
       return hits;
     }
   }
+}
+
+// ===================== Passivas =====================
+
+/** Aplica a passiva do personagem ao ataque: dano extra, Fúria, crítico, Caos e cura ao derrotar. */
+function withPassive(ctx: AbilityContext): AbilityContext {
+  const p = getPassive(ctx.char.id);
+  const mult = (p.dmg ?? 1) * (1 + (p.fury ?? 0) * (1 - Math.max(0, Math.min(1, ctx.hpFrac ?? 1))));
+  if (mult === 1 && !p.crit && !p.chaos && !p.healOnKill) return ctx;
+  return {
+    ...ctx,
+    dmg: Math.round(ctx.dmg * mult),
+    onDamage: (target, amount, color, isCrit) => {
+      let a = amount;
+      let crit = isCrit;
+      if (p.chaos) {
+        const k = 0.5 + Math.random() * 2;
+        a = Math.max(1, Math.round(a * k));
+        if (k > 1.9) crit = true;
+      }
+      if (p.crit && Math.random() < p.crit) {
+        a *= 2;
+        crit = true;
+      }
+      const wasAlive = target.hp > 0;
+      ctx.onDamage(target, a, color, crit);
+      if (p.healOnKill && wasAlive && target.hp <= 0) ctx.onHealBase?.(p.healOnKill);
+    },
+  };
+}
+
+export function executeCharacterTap(ctx: AbilityContext, tx: number, ty: number): number {
+  return tapImpl(withPassive(ctx), tx, ty);
+}
+
+export function executeCharacterSwipe(ctx: AbilityContext, x1: number, y1: number, x2: number, y2: number): number {
+  return swipeImpl(withPassive(ctx), x1, y1, x2, y2);
+}
+
+export function executeCharacterUltimate(ctx: AbilityContext): number {
+  return ultimateImpl(withPassive(ctx));
 }
