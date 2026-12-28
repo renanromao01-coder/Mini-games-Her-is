@@ -2,7 +2,7 @@ import type { Rect } from '../../../shared/geometry';
 import type { Obstacle } from '../../../shared/obstacles';
 import { makeRng } from '../../../shared/rng';
 
-/** Piso claro de concreto. */
+/** Piso antigo, que reinicia em cada tela. Fica só para comparar com o de floor.ts no simulador. */
 export function drawFloor(ctx: CanvasRenderingContext2D, r: Rect, seed: number): void {
   const rng = makeRng(seed);
   ctx.fillStyle = '#e3e2dd';

@@ -42,7 +42,36 @@ export const CONFIG = {
 
   /** Gesto da bolinha, em pixels de tela e milissegundos. */
   control: { dragPx: 12, fullSpeedPx: 44, holdMs: 250, minSpeed: 0.25 },
+
+  /** Só aparência: nada aqui muda a simulação. */
+  visual: {
+    /** Níveis de qualidade: limite do devicePixelRatio e pontos de textura por unidade de mundo. */
+    quality: {
+      alto: { maxDpr: 2, floorTexels: 6 },
+      medio: { maxDpr: 1.5, floorTexels: 4 },
+      baixo: { maxDpr: 1, floorTexels: 3 },
+    },
+    /** Média de fps, em `windowSec` segundos, abaixo da qual a qualidade desce um nível. */
+    autoQuality: { minFps: 50, windowSec: 2 },
+
+    /** Piso de concreto procedural. As intensidades vão de 0 (sem) para cima; 1 é o padrão. */
+    floor: {
+      enabled: true,
+      /** Multiplica o ruído inteiro (manchas de tom e granulado). */
+      noise: 1,
+      tone: 1,
+      grain: 1,
+      joints: 1,
+      cracks: 1,
+      /** Lado de cada placa, em unidades de mundo. */
+      slabSize: 66,
+      /** Fração das placas que têm rachadura. */
+      crackChance: 0.3,
+    },
+  },
 } as const;
+
+export type QualityLevel = keyof typeof CONFIG.visual.quality;
 
 export const COLORS = [
   { id: 'magenta', name: 'Magenta', hex: '#ff1f8f' },

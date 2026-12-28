@@ -1,8 +1,9 @@
 import { Bot } from '../../shared/bot';
-import { COLORS, CONFIG } from '../../shared/config';
+import { COLORS, CONFIG, type QualityLevel } from '../../shared/config';
 import { buildArena, type Slot } from '../../shared/layout';
 import { World, type PlayerInput } from '../../shared/world';
 import { Keyboard, KEYMAPS } from './input/keyboard';
+import { QualityGovernor, type VisualSettings } from './render/quality';
 import { ScreenView } from './render/ScreenView';
 
 const { long, short } = CONFIG.screen;
@@ -13,12 +14,19 @@ const LAYOUTS: { name: string; slots: Slot[] }[] = [
   { name: 'Um acima do outro', slots: [{ x: 0, y: 0, orientation: 'paisagem' }, { x: 0, y: short, orientation: 'paisagem' }] },
   { name: 'Desencontrados (meia borda)', slots: [{ x: 0, y: 0, orientation: 'retrato' }, { x: short, y: long / 2, orientation: 'retrato' }] },
   { name: 'Um em pé, um deitado', slots: [{ x: 0, y: 0, orientation: 'retrato' }, { x: short, y: 35, orientation: 'paisagem' }] },
+  { name: '4 telas em L', slots: [
+    { x: 0, y: 0, orientation: 'paisagem' }, { x: 0, y: short, orientation: 'paisagem' },
+    { x: 0, y: 2 * short, orientation: 'paisagem' }, { x: long, y: 2 * short, orientation: 'paisagem' },
+  ] },
 ];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const table = $('table');
 const layoutSelect = $<HTMLSelectElement>('layout');
 const gapInput = $<HTMLInputElement>('gap');
+const seedInput = $<HTMLInputElement>('seed');
+const qualitySelect = $<HTMLSelectElement>('quality');
+const floorBox = $<HTMLInputElement>('floor');
 const botBoxes = [$<HTMLInputElement>('bot-0'), $<HTMLInputElement>('bot-1')];
 
 LAYOUTS.forEach((l, i) => layoutSelect.add(new Option(l.name, String(i))));
@@ -27,8 +35,17 @@ layoutSelect.value = innerHeight > innerWidth ? '2' : '0';
 gapInput.max = String(CONFIG.gap.max);
 gapInput.value = String(CONFIG.gap.default);
 
+floorBox.checked = CONFIG.visual.floor.enabled;
+
+// Cena por endereço, para comparar sempre a mesma: /simulador?mesa=5&semente=2026&piso=antigo
+const params = new URLSearchParams(location.search);
+if (LAYOUTS[Number(params.get('mesa') ?? NaN)]) layoutSelect.value = params.get('mesa')!;
+if (params.get('semente')) seedInput.value = params.get('semente')!;
+if (params.get('piso') === 'antigo') floorBox.checked = false;
+
 const keyboard = new Keyboard();
-let seed = Math.floor(Math.random() * 1e9);
+const governor = new QualityGovernor();
+const visual: VisualSettings = { quality: 'alto', floor: floorBox.checked };
 let world: World;
 let views: ScreenView[] = [];
 let phones: HTMLElement[] = [];
@@ -36,12 +53,14 @@ let bots: Bot[] = [];
 
 function start() {
   $('gap-value').textContent = gapInput.value;
+  const seed = Math.floor(Number(seedInput.value)) || 0;
   world = new World(buildArena(LAYOUTS[Number(layoutSelect.value)].slots, Number(gapInput.value)), seed);
-  views = world.players.map((p) => new ScreenView(world, p.id, seed));
+  views = world.players.map((p) => new ScreenView(world, p.id, seed, visual));
   bots = world.players.map((p) => new Bot(p.id, seed + p.id));
   phones = views.map(() => Object.assign(document.createElement('div'), { className: 'phone' }));
   table.replaceChildren(...phones, ...views.map((v) => v.canvas));
   fit();
+  governor.reset();
   showScore();
 }
 
@@ -77,6 +96,8 @@ function showScore() {
 }
 
 function readInput(i: number, now: number): PlayerInput {
+  // Da terceira tela em diante não há controle para testar: sempre bot.
+  if (!botBoxes[i]) return bots[i].think(world);
   const ball = views[i].gesture.read(now);
   const keys = keyboard.read(KEYMAPS[i]);
   if (botBoxes[i].checked) return bots[i].think(world);
@@ -89,14 +110,28 @@ function readInput(i: number, now: number): PlayerInput {
   };
 }
 
+const QUALITY_NAMES: Record<QualityLevel, string> = { alto: 'alta', medio: 'média', baixo: 'baixa' };
 const step = 1 / CONFIG.tickRate;
 let last = performance.now();
 let pending = 0;
 
 function frame(now: number) {
   // Depois de uma pausa (aba escondida), não tenta recuperar o tempo perdido.
-  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+  const elapsed = Math.max(0, (now - last) / 1000);
+  const dt = Math.min(0.1, elapsed);
   last = now;
+  const fps = governor.sample(elapsed);
+  if (fps !== null) {
+    if (qualitySelect.value === 'auto') {
+      const next = governor.lower(visual.quality, fps);
+      if (next !== visual.quality) {
+        visual.quality = next;
+        fit();
+        governor.reset();
+      }
+    }
+    $('fps').textContent = `${Math.round(fps)} fps, ${QUALITY_NAMES[visual.quality]}`;
+  }
   pending += dt;
   while (pending >= step) {
     pending -= step;
@@ -111,13 +146,25 @@ function frame(now: number) {
 layoutSelect.addEventListener('change', start);
 gapInput.addEventListener('input', start);
 $('map').addEventListener('click', () => {
-  seed = Math.floor(Math.random() * 1e9);
+  seedInput.value = String(Math.floor(Math.random() * 1e6));
   start();
+});
+seedInput.addEventListener('change', start);
+// Estes trocam só o desenho: partida e tinta continuam, para comparar a mesma cena.
+floorBox.addEventListener('change', () => {
+  visual.floor = floorBox.checked;
+  fit();
+});
+qualitySelect.addEventListener('change', () => {
+  visual.quality = qualitySelect.value === 'auto' ? 'alto' : (qualitySelect.value as QualityLevel);
+  fit();
+  governor.reset();
+  qualitySelect.blur();
 });
 $('clear').addEventListener('click', () => views.forEach((v) => v.clearPaint()));
 // Depois de usar um controle do topo, o teclado volta para o jogo.
 document.querySelector('header')!.addEventListener('pointerup', () => setTimeout(() => {
-  if (!(document.activeElement instanceof HTMLSelectElement)) (document.activeElement as HTMLElement | null)?.blur();
+  if (!(document.activeElement as HTMLElement | null)?.matches('select, [type=number]')) (document.activeElement as HTMLElement | null)?.blur();
 }));
 layoutSelect.addEventListener('change', () => layoutSelect.blur());
 new ResizeObserver(() => fit()).observe(table);

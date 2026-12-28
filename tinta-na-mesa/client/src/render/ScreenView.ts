@@ -3,6 +3,8 @@ import { clamp, type Rect } from '../../../shared/geometry';
 import type { Splat, World, WorldEvent } from '../../../shared/world';
 import { BallGesture } from '../input/gesture';
 import { drawCharacter, makeStain, type Stain } from './character';
+import { ConcreteFloor } from './floor';
+import type { VisualSettings } from './quality';
 import { drawFloor, drawObstacle, obstaclePath } from './scenery';
 import { drawSplat, SPLAT_REACH } from './splat';
 
@@ -18,6 +20,7 @@ export class ScreenView {
   private readonly floor = document.createElement('canvas').getContext('2d')!;
   private readonly top = document.createElement('canvas').getContext('2d')!;
   private readonly rect: Rect;
+  private readonly concrete: ConcreteFloor;
   private splats: Splat[] = [];
   private stains: Stain[] = [];
   private scale = 1;
@@ -26,15 +29,22 @@ export class ScreenView {
   private recoil = 0;
   private flash = 0;
 
-  constructor(private readonly world: World, private readonly id: number, private readonly seed: number) {
+  constructor(
+    private readonly world: World,
+    private readonly id: number,
+    private readonly seed: number,
+    /** Compartilhado entre as telas; depois de mudar, chamar resize(). */
+    private readonly visual: VisualSettings,
+  ) {
     this.rect = world.arena.screens[id];
+    this.concrete = new ConcreteFloor(this.rect, seed);
     this.canvas.setAttribute('aria-label', `Tela do jogador ${COLORS[id].name}`);
     this.bindBall();
   }
 
   /** Tamanho do canvas em px de CSS por unidade de mundo. */
   resize(cssScale: number) {
-    this.dpr = Math.min(2, devicePixelRatio || 1);
+    this.dpr = Math.min(CONFIG.visual.quality[this.visual.quality].maxDpr, devicePixelRatio || 1);
     this.scale = cssScale * this.dpr;
     this.canvas.style.width = `${this.rect.w * cssScale}px`;
     this.canvas.style.height = `${this.rect.h * cssScale}px`;
@@ -130,7 +140,8 @@ export class ScreenView {
 
   private repaint() {
     const r = this.rect;
-    drawFloor(this.floor, r, this.seed + this.id);
+    if (this.visual.floor) this.concrete.draw(this.floor, CONFIG.visual.quality[this.visual.quality].floorTexels);
+    else drawFloor(this.floor, r, this.seed + this.id);
     this.top.clearRect(r.x, r.y, r.w, r.h);
     for (const o of this.world.obstacles) if (o.screen === this.id) drawObstacle(this.top, o, this.scale);
     this.splats.forEach((s) => this.paint(s));
