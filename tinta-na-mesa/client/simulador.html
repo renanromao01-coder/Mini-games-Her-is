@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tinta na Mesa: simulador</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./src/simulador.css">
+</head>
+<body>
+  <header>
+    <h1>Tinta na Mesa</h1>
+    <label>Mesa <select id="layout"></select></label>
+    <label>Distância entre telas <input id="gap" type="range" min="0" step="1"><output id="gap-value"></output></label>
+    <label><input id="bot-0" type="checkbox"> Bot magenta</label>
+    <label><input id="bot-1" type="checkbox" checked> Bot ciano</label>
+    <button id="clear" type="button">Limpar tinta</button>
+    <button id="map" type="button">Novo mapa</button>
+  </header>
+  <main id="table"></main>
+  <footer>
+    <p id="score" aria-label="Acertos"></p>
+    <p>Na bolinha: arraste para andar, toque para atirar, segure parada para tiro contínuo.
+      <span class="keys">Teclado: WASD e espaço no magenta, setas e Enter no ciano.</span></p>
+  </footer>
+  <script type="module" src="./src/simulador.ts"></script>
+</body>
+</html>

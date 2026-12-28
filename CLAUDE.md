@@ -95,3 +95,7 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
 - Modos arcade: nota S/A/B/C no fim, chefes com fases no Insano, cenários e sprites maiores; modo Desafio dos Chefões.
 - Perfis separados (o do dono e o do irmão).
 - Branch de trabalho: `claude/focused-brown-13oppv` (a `main` ainda está vazia).
+
+## Outro projeto neste repositório: Tinta na Mesa
+- `tinta-na-mesa/`: shooter de tinta multitelas, independente do arcade (package.json, testes e build próprios).
+  Ler `tinta-na-mesa/README.md` (estado das etapas) e `tinta-na-mesa/docs/especificacao.md` antes de mexer.
