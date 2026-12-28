@@ -2,6 +2,7 @@ import './discos.css';
 import { DiscTableShape, presets, type Seat } from '../../../shared/mesa-discos';
 import { SOUND } from '../ui/audio';
 import { el } from '../ui/kit';
+import type { Party } from '../net/party';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag: string, attrs: Record<string, string | number>) => {
@@ -10,7 +11,17 @@ const svg = (tag: string, attrs: Record<string, string | number>) => {
   return e;
 };
 
-/** Mapa da mesa: mostra como os celulares estão e deixa arrastar e girar cada um. */
+const same = (a: Seat, b: Seat) => a.turn === b.turn && Math.hypot(a.x - b.x, a.y - b.y) < 1;
+/** Veio da rede: só passa se for mesmo um lugar. */
+const isSeat = (s: unknown): s is Seat => {
+  const o = s as Seat | null;
+  return !!o && Number.isFinite(o.x) && Number.isFinite(o.y) && Math.abs(o.x) < 5000 && Math.abs(o.y) < 5000 && [0, 1, 2, 3].includes(o.turn);
+};
+
+/**
+ * Mapa da mesa, igual em todos os celulares. Cada um encaixa o próprio (toque num +, arraste ou gire);
+ * quem criou a mesa pode mexer em todos e é quem guarda a montagem.
+ */
 export class SeatEditor {
   readonly node: HTMLElement;
   seats: Seat[] = [];
@@ -18,14 +29,31 @@ export class SeatEditor {
   private readonly ready = el('div', { class: 'opts presets' });
   private colors: string[] = [];
   private box = [0, 0, 1, 1];
+  private readonly help = el('p', {});
+  /** Dono de cada lugar, na ordem dos lugares. */
+  private ids: string[] = [];
+  private me = 0;
+  private host = true;
+  /** Alguém já escolheu lugar: quem entra depois não desfaz. */
+  private touched = false;
+  private readonly answered = new Map<string, number>();
+  private ask: ((seat: Seat) => void) | null = null;
+  /** Pedido do convidado que o dono ainda não confirmou. */
+  private wanted: { seat: Seat; at: number } | null = null;
   private drag: { i: number; id: number; x: number; y: number; sx: number; sy: number; moved: boolean } | null = null;
 
-  constructor(private readonly width: number, private readonly height: number, private readonly gap: number, private readonly changed: () => void, edge = 'o gol') {
-    this.node = el('div', { class: 'seat-editor' }, el('h3', {}, 'Como os celulares estão na mesa'), this.ready, this.map as unknown as HTMLElement,
-      el('p', {}, `Arraste para mudar de lugar. Toque para girar. A faixa colorida é ${edge}, do lado de quem joga.`));
+  constructor(private readonly width: number, private readonly height: number, private readonly gap: number, private readonly changed: () => void, private readonly edge = 'o gol') {
+    this.node = el('div', { class: 'seat-editor' }, el('h3', {}, 'Como os celulares estão na mesa'), this.ready, this.map as unknown as HTMLElement, this.help);
     this.map.addEventListener('pointerdown', (e) => {
+      const spot = (e.target as Element).closest('[data-spot]');
+      if (spot) {
+        e.preventDefault();
+        SOUND.click();
+        this.move(this.me, this.free(this.me)[Number(spot.getAttribute('data-spot'))]);
+        return;
+      }
       const i = Number((e.target as Element).closest('g')?.getAttribute('data-i') ?? -1);
-      if (i < 0) return;
+      if (i < 0 || (!this.host && i !== this.me)) return;
       e.preventDefault();
       this.map.setPointerCapture(e.pointerId);
       const p = this.point(e);
@@ -52,11 +80,11 @@ export class SeatEditor {
       for (const turn of t === 'pointerup' ? turns : []) {
         const next = this.snap(d.i, { ...at, turn });
         if (!next) continue;
-        this.seats = this.seats.map((s, i) => (i === d.i ? next : s));
-        break;
+        SOUND.click();
+        this.move(d.i, next);
+        return;
       }
-      SOUND.click();
-      this.update();
+      this.draw();
     });
   }
 
@@ -64,12 +92,94 @@ export class SeatEditor {
     return this.seats.length;
   }
 
-  setCount(n: number) {
-    if (n === this.count) return;
-    const list = presets(n, this.width, this.height, this.gap);
-    this.seats = list[0].seats;
-    this.ready.replaceChildren(...list.map((p) => el('button', { type: 'button', class: 'opt', onclick: () => { SOUND.click(); this.seats = p.seats; this.update(); } }, el('b', {}, p.name))));
-    this.update();
+  /** Acompanha a sala: quem entrou, quem saiu e quem pediu para mudar de lugar. */
+  sync(party: Party<{ seats: Seat[] }, unknown>, ids: string[]) {
+    const joined = ids.join() !== this.ids.join();
+    this.host = party.isHost;
+    this.me = ids.indexOf(party.me);
+    this.ask = (seat) => party.ask(seat);
+    if (joined) this.drag = null;
+    if (this.host) {
+      let news = joined;
+      if (joined) this.reseat(ids);
+      ids.forEach((id, i) => {
+        const w = party.wish(id);
+        if (id === party.me || !w || !isSeat(w.seat) || this.answered.get(id) === w.n) return;
+        this.answered.set(id, w.n);
+        const seat = this.fits(i, w.seat) ? w.seat : this.snap(i, w.seat);
+        if (!seat) return;
+        this.seats = this.seats.map((s, j) => (j === i ? { x: seat.x, y: seat.y, turn: seat.turn } : s));
+        this.touched = news = true;
+      });
+      if (news) this.update();
+    } else {
+      this.ids = [...ids];
+      const now = party.options?.seats;
+      if (!Array.isArray(now) || now.length !== ids.length || !now.every(isSeat) || this.me < 0) { this.node.hidden = true; return; }
+      if (this.wanted && (same(now[this.me], this.wanted.seat) || performance.now() - this.wanted.at > 1500)) this.wanted = null;
+      const next = now.map((s, i) => (i === this.me && this.wanted ? this.wanted.seat : s));
+      if (joined || this.node.hidden || next.length !== this.count || next.some((s, i) => !same(s, this.seats[i]))) { this.seats = next; this.draw(); }
+    }
+    this.node.hidden = ids.length < 2;
+    const text = `${this.host ? 'Cada um encaixa o próprio celular. Você pode mexer em todos.' : 'Toque num + para encaixar o seu celular onde ele está na mesa.'} Também dá para arrastar, ou tocar no celular para girar. A faixa colorida é ${this.edge}, do lado de quem joga.`;
+    if (this.help.textContent !== text) this.help.textContent = text;
+  }
+
+  /** Quem já estava fica onde escolheu; quem chega vai para o primeiro lugar livre. */
+  private reseat(ids: string[]) {
+    const old = new Map(this.ids.map((id, i) => [id, this.seats[i]]));
+    const list = ids.length > 1 ? presets(ids.length, this.width, this.height, this.gap) : [];
+    let seats: Seat[] | null = null;
+    if (this.touched && ids.length > 1) {
+      seats = ids.flatMap((id) => old.get(id) ?? []);
+      if (!seats.length || !this.valid(seats)) seats = null;
+      else for (let i = 0; i < ids.length; i++) if (!old.has(ids[i])) {
+        this.seats = [...seats, { x: 0, y: 0, turn: 0 }];
+        const spot: Seat | undefined = this.free(seats.length)[0];
+        if (!spot) { seats = null; break; }
+        seats = [...seats, spot];
+      }
+    }
+    if (!seats) this.touched = false;
+    this.seats = seats ?? list[0]?.seats ?? [{ x: 0, y: 0, turn: 0 }];
+    this.ids = [...ids];
+    for (const id of this.answered.keys()) if (!ids.includes(id)) this.answered.delete(id);
+    this.ready.hidden = !list.length;
+    this.ready.replaceChildren(...list.map((p) => el('button', { type: 'button', class: 'opt', onclick: () => { SOUND.click(); this.seats = p.seats; this.touched = true; this.update(); } }, el('b', {}, p.name))));
+  }
+
+  private move(i: number, seat: Seat | undefined) {
+    if (!seat) return;
+    this.seats = this.seats.map((s, j) => (j === i ? seat : s));
+    this.touched = true;
+    if (this.host) return this.update();
+    this.wanted = { seat, at: performance.now() };
+    this.ask?.(seat);
+    this.draw();
+  }
+
+  private fits(i: number, s: Seat) {
+    return this.valid(this.seats.map((o, j) => (j === i ? s : o)));
+  }
+
+  /** Lugares livres para um celular: na frente de cada outro (virado para ele) e dos dois lados. */
+  private free(i: number): Seat[] {
+    const spots: Seat[] = [];
+    this.seats.forEach((o, j) => {
+      if (j === i) return;
+      const up = [[0, -1], [1, 0], [0, 1], [-1, 0]][o.turn];
+      const [front, side] = [this.height + this.gap, this.width + this.gap];
+      for (const s of [
+        { x: o.x + up[0] * front, y: o.y + up[1] * front, turn: (o.turn + 2) % 4 },
+        { x: o.x - up[1] * side, y: o.y + up[0] * side, turn: o.turn },
+        { x: o.x + up[1] * side, y: o.y - up[0] * side, turn: o.turn },
+      ]) {
+        const now = this.seats[i];
+        const taken = [...spots, now].some((p) => Math.hypot(p.x - s.x, p.y - s.y) < 45);
+        if (!taken && this.fits(i, s)) spots.push(s);
+      }
+    });
+    return spots;
   }
 
   paint(colors: string[]) {
@@ -119,17 +229,29 @@ export class SeatEditor {
   }
 
   private draw() {
-    if (!this.seats.length) return;
-    const b = new DiscTableShape(this.seats, this.width, this.height, this.gap).bounds;
-    const pad = 46;
+    if (!this.seats.length || this.drag) return;
+    const spots = this.me >= 0 && this.count > 1 ? this.free(this.me) : [];
+    const b = new DiscTableShape([...this.seats, ...spots], this.width, this.height, this.gap).bounds;
+    const pad = 16;
     this.box = [b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2];
     this.map.setAttribute('viewBox', this.box.join(' '));
-    this.map.replaceChildren(...this.seats.map((s, i) => {
+    this.map.replaceChildren(...spots.map((s, i) => {
+      const g = svg('g', { 'data-spot': i, class: 'spot', transform: this.place(s) });
+      const [w, h] = [this.width - 8, this.height - 8];
+      g.append(svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 9 }), svg('path', { d: 'M-16 0H16M0 -16V16' }));
+      return g;
+    }), ...this.seats.map((s, i) => {
       const [w, h] = [this.width, this.height];
       const g = svg('g', { 'data-i': i, transform: this.place(s) });
       const n = svg('text', { x: 0, y: 14, 'text-anchor': 'middle', transform: `rotate(${-s.turn * 90})` });
       n.textContent = String(i + 1);
-      g.append(svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 9, class: 'phone' }), svg('rect', { x: -22, y: h / 2 - 9, width: 44, height: 9, fill: this.colors[i] ?? '#fff' }), n);
+      if (i === this.me) {
+        g.setAttribute('class', 'me');
+        const t = svg('text', { x: 0, y: 42, 'text-anchor': 'middle', class: 'you', transform: `rotate(${-s.turn * 90})` });
+        t.textContent = 'Você';
+        g.append(t);
+      }
+      g.prepend(svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 9, class: 'phone' }), svg('rect', { x: -22, y: h / 2 - 9, width: 44, height: 9, fill: this.colors[i] ?? '#fff' }), n);
       return g;
     }));
   }

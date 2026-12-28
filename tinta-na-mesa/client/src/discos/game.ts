@@ -83,18 +83,18 @@ export const mount: Mount = (root, exit, join = null) => {
   const where = choices({ label: 'Onde', store: 'discos.onde', initial: ['aqui'], options: [{ id: 'aqui', name: 'Neste celular' }, { id: 'varios', name: 'Vários celulares' }] });
   const editor = new SeatEditor(DISCOS.width, DISCOS.own, DISCOS.gap, () => lobby.refresh());
   const style = choices({ label: 'Partida', store: 'discos.times', initial: ['equipes'], options: [{ id: 'equipes', name: 'Duplas' }, { id: 'todos', name: 'Cada um por si' }] });
-  const modeFor = (n: number): DiscMode => (n === 4 ? (style.value()[0] as DiscMode) : n === 3 ? 'todos' : 'equipes');
+  const modeFor = (n: number): DiscMode => (n === 4 ? (lobby?.party && !lobby.party.isHost ? lobby.party.options?.mode : null) ?? (style.value()[0] as DiscMode) : n === 3 ? 'todos' : 'equipes');
   const recolor = () => editor.paint(COLORS[modeFor(editor.count)]);
   style.node.addEventListener('click', () => { recolor(); lobby.refresh(); });
   const mine = el('div', {});
   const lobby = new Lobby<TableOptions, Powers>({
-    game: 'discos', max: 4, hostNode: el('div', { class: 'host-options' }, editor.node, style.node), pickNode: mine,
+    game: 'discos', max: 4, tableNode: editor.node, hostNode: el('div', { class: 'host-options' }, style.node), pickNode: mine,
+    onSync: (party, ids) => editor.sync(party, ids),
     pick: () => picks[0].value() as Powers,
     options: (n) => (n >= 2 && editor.count === n ? { seats: editor.seats, mode: modeFor(n) } : null),
     why: () => 'Esperando mais um celular entrar…',
     color: (seat, n) => COLORS[modeFor(n)][seat],
     onMembers: (n) => {
-      editor.setCount(Math.max(2, n));
       style.node.hidden = n !== 4;
       recolor();
     },

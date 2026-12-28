@@ -76,14 +76,15 @@ export const mount: Mount = (root, exit, join = null) => {
     el('li', {}, el('b', {}, 'Cortada: '), 'só no alto do pulo dá para bater para baixo.'));
   const editor = new SeatEditor(R.width, R.own, R.gap, () => lobby.refresh(), 'o chão');
   const mine = el('div', {});
-  const hostNode = el('div', { class: 'host-options' }, editor.node);
+  const hostNode = el('div', { class: 'host-options' });
   const lobby = new Lobby<TableOptions, PowerId>({
-    game: 'rebate', max: 4, hostNode, pickNode: mine,
+    game: 'rebate', max: 4, tableNode: editor.node, hostNode, pickNode: mine,
+    onSync: (party, ids) => editor.sync(party, ids),
     pick: () => picks[0].value()[0],
     options: (n) => (n >= 2 && editor.count === n ? { seats: editor.seats, mode: kind.value()[0] as RebateMode, powers: withPowers.value()[0] === 'sim' } : null),
     why: () => 'Esperando mais um celular entrar…',
     color: (seat) => COLORS[seat],
-    onMembers: (n) => { editor.setCount(Math.max(2, n)); editor.paint(COLORS); },
+    onMembers: () => editor.paint(COLORS),
     onStart: (party, s) => startNet(party, s),
     onClosed: () => finish(),
   }, join);

@@ -8,6 +8,10 @@ export interface LobbyOptions<O, P> {
   max: number;
   /** Opções da partida; só quem criou a mesa vê. Recebe quantos aparelhos há. */
   hostNode: HTMLElement;
+  /** Mapa da mesa, visível para todos. */
+  tableNode?: HTMLElement;
+  /** A cada olhada na sala, fora de partida. */
+  onSync?(party: Party<O, P>, members: string[]): void;
   /** Escolha de cada um (habilidades, atleta). */
   pickNode: HTMLElement;
   pick(): P;
@@ -43,7 +47,7 @@ export class Lobby<O, P> {
       el('p', {}, 'Abra este mesmo link em cada celular. Um cria a mesa e os outros entram.'),
       this.list,
       el('button', { type: 'button', class: 'main-btn', onclick: () => { SOUND.click(); this.enter(Party.newId(), true); } }, 'Criar mesa'));
-    this.insideNode = el('div', { class: 'lobby-in', hidden: true }, this.people, o.hostNode, o.pickNode, this.status, this.startButton,
+    this.insideNode = el('div', { class: 'lobby-in', hidden: true }, this.people, o.tableNode ?? '', o.hostNode, o.pickNode, this.status, this.startButton,
       el('button', { type: 'button', class: 'main-btn second', onclick: () => { SOUND.click(); this.leave(); } }, 'Sair da mesa'));
     this.node.append(this.outside, this.insideNode);
     void connect().then((l) => { this.link = l; this.sync(); });
@@ -135,6 +139,7 @@ export class Lobby<O, P> {
     this.o.hostNode.hidden = !party.isHost;
     const members = party.members();
     const me = members.indexOf(party.me);
+    this.o.onSync?.(party, members);
     const key = `${party.id}${members.join()}${me}`;
     const can = party.isHost && !!this.o.options(members.length);
     this.startButton.hidden = !party.isHost;

@@ -28,9 +28,14 @@
 .seat-editor h3 { margin: 0; font-size: 14px; font-weight: 600; color: #b9bdc8; }
 .presets { flex-wrap: wrap; }
 .presets .opt { flex: 1 1 40%; font-size: 14px; line-height: 1.2; }
-.seat-map { width: 100%; height: 230px; border-radius: 14px; background: #3b2a1e; touch-action: none; }
+.seat-map { width: 100%; height: 300px; border-radius: 14px; background: #3b2a1e; touch-action: none; }
 .seat-map .phone { fill: #171b26; stroke: #ffffff59; stroke-width: 3; }
 .seat-map text { fill: #fff; font: 800 42px system-ui, sans-serif; pointer-events: none; }
 .seat-map g { cursor: grab; }
+.seat-map .me .phone { stroke: #fff; stroke-width: 6; }
+.seat-map .you { font-size: 25px; }
+.seat-map .spot { cursor: pointer; }
+.seat-map .spot rect { fill: #ffffff12; stroke: #ffffff70; stroke-width: 3; stroke-dasharray: 9 8; }
+.seat-map .spot path { stroke: #fff; stroke-width: 7; stroke-linecap: round; }
 .discos-stage .hud.low { inset: auto 8px calc(max(6px, env(safe-area-inset-bottom)) + 62px); }
 .discos-stage .hud.low .signal { top: auto; bottom: calc(100% + 2px); }

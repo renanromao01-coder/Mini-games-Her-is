@@ -1,4 +1,5 @@
 import type { NetMessage } from '../../../shared/rede';
+import type { Seat } from '../../../shared/mesa-discos';
 import type { Link } from './link';
 
 export type GameId = 'volei' | 'discos' | 'rebate';
@@ -11,6 +12,8 @@ interface Shared<O, P> {
   vagas?: string[];
   opcoes?: O;
   escolha?: P;
+  /** Onde este aparelho quer ficar na mesa; `n` muda a cada pedido. */
+  lugar?: { n: number; seat: Seat } | null;
   inicio?: Start<O, P> | null;
   rede?: { n: number; m: NetMessage };
 }
@@ -41,7 +44,7 @@ export class Party<O, P> {
   private slept = 0;
 
   constructor(private readonly link: Link, readonly game: GameId, readonly id: string, readonly isHost: boolean, private readonly max: number) {
-    link.share({ mesa: { id, jogo: game, dono: isHost }, inicio: null, rede: null });
+    link.share({ mesa: { id, jogo: game, dono: isHost }, inicio: null, rede: null, lugar: null });
     if (isHost) this.seats = [link.me];
   }
 
@@ -94,6 +97,13 @@ export class Party<O, P> {
   }
   choose(pick: P) {
     this.link.share({ escolha: pick });
+  }
+  /** Convidado: pede ao dono para mudar este aparelho de lugar. */
+  ask(seat: Seat) {
+    this.link.share({ lugar: { n: Date.now(), seat } });
+  }
+  wish(id: string) {
+    return this.at(id)?.lugar ?? null;
   }
   offer(options: O) {
     this.link.share({ opcoes: options, vagas: this.seats });
@@ -158,7 +168,7 @@ export class Party<O, P> {
   }
 
   leave() {
-    this.link.share({ mesa: null, vagas: null, opcoes: null, escolha: null, inicio: null, rede: null });
+    this.link.share({ mesa: null, vagas: null, opcoes: null, escolha: null, inicio: null, rede: null, lugar: null });
   }
 }
 
