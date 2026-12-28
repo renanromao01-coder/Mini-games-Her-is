@@ -19,6 +19,22 @@ npm run build    # confere os tipos e gera dist/
 - [ ] 3. Servidor autoritativo, salas por código/QR, editor de layout, calibração, aviso de tiro
 - [ ] 4. PWA, sons, vibração, Wake Lock, desempenho
 
+## Passada visual
+
+- [x] 1 piso, 2 relevo, 3 brilho e secagem, 4 oclusão, 5 luz global
+- [ ] 6, 7 e 8: ainda não especificadas
+- [x] 9 partículas, 10 feixes de luz, 11 velocidade, 12 correção de cor
+
+Cada técnica tem um bloco em `CONFIG.visual` e um liga/desliga no menu "Visual" do simulador. Para comparar
+sempre a mesma cena: `/simulador?mesa=5&semente=2026&luz=noite&sem=relevo,brilho` (`sem=tudo` mostra o original).
+
+- `render/palette.ts`: luz e correção de cor entram nas cores uma vez, não por quadro. Toda cor da cena passa por ela.
+- Camadas de `ScreenView`: `floor` (piso e tinta) + `shade` (sombras, oclusão, feixes) = `base`; depois brilho
+  molhado, personagens, `top` (obstáculos), partículas, tiros e HUD.
+- `softFill` (sombras borradas) usa a sombra do canvas porque `ctx.filter` não existe no Safari.
+- Eliminação, renascimento e gota bônus só têm o desenho (`ScreenView.onEffect`): as regras vêm na etapa 2 do jogo.
+- As cores dos jogadores são conferidas para daltonismo em `tests/palette.test.ts`.
+
 ## Como funciona
 
 - `shared/` tem as regras, sem DOM e determinísticas (passo fixo de 60 Hz). O servidor da etapa 3 usa o

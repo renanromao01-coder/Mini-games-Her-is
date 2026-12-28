@@ -24,6 +24,8 @@ export interface SplatShape {
   dropsPath: Path2D;
   /** Momento em que caiu, no relógio da tela. */
   born: number;
+  /** Os respingos já pousaram? Enquanto voam, são partículas. */
+  landed: boolean;
 }
 
 export function shapeSplat(s: Splat, born: number): SplatShape {
@@ -60,7 +62,7 @@ export function shapeSplat(s: Splat, born: number): SplatShape {
     dropsPath.ellipse(drop.x, drop.y, length, size, angle, 0, Math.PI * 2);
     return drop;
   });
-  return { splat: s, body, drops, dropsPath, born };
+  return { splat: s, body, drops, dropsPath, born, landed: true };
 }
 
 /** Tinta chapada, como era antes do relevo. */
@@ -123,12 +125,12 @@ export function drawWet(ctx: CanvasRenderingContext2D, s: SplatShape, paint: Pai
   }
   ctx.globalAlpha = Math.min(1, k);
   ctx.fillStyle = paint.wet;
-  ctx.fill(s.dropsPath);
+  if (s.landed) ctx.fill(s.dropsPath);
 
   // Pontinho de luz nos respingos maiores
   ctx.fillStyle = pal.highlight(0.9);
   for (const d of s.drops) {
-    if (d.size < r * 0.1) continue;
+    if (!s.landed || d.size < r * 0.1) continue;
     ctx.beginPath();
     ctx.arc(d.x + pal.lx * d.size * 0.4, d.y + pal.ly * d.size * 0.4, d.size * 0.3, 0, Math.PI * 2);
     ctx.fill();

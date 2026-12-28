@@ -47,12 +47,13 @@ export const CONFIG = {
   visual: {
     /**
      * Níveis de qualidade: limite do devicePixelRatio, pontos de textura do piso por unidade de
-     * mundo, atualizações do brilho molhado por segundo e máximo de manchas molhadas por tela.
+     * mundo, atualizações do brilho molhado por segundo, máximo de manchas molhadas por tela,
+     * fração das partículas e teto delas por tela.
      */
     quality: {
-      alto: { maxDpr: 2, floorTexels: 6, wetHz: 8, maxWet: 140 },
-      medio: { maxDpr: 1.5, floorTexels: 4, wetHz: 5, maxWet: 80 },
-      baixo: { maxDpr: 1, floorTexels: 3, wetHz: 3, maxWet: 45 },
+      alto: { maxDpr: 2, floorTexels: 6, wetHz: 3, maxWet: 140, particles: 1, maxParticles: 600 },
+      medio: { maxDpr: 1.5, floorTexels: 4, wetHz: 2, maxWet: 80, particles: 0.6, maxParticles: 320 },
+      baixo: { maxDpr: 1, floorTexels: 3, wetHz: 1.5, maxWet: 45, particles: 0.3, maxParticles: 160 },
     },
     /** Média de fps, em `windowSec` segundos, abaixo da qual a qualidade desce um nível. */
     autoQuality: { minFps: 50, windowSec: 2 },
@@ -110,17 +111,70 @@ export const CONFIG = {
       presets: {
         fimDeTarde: {
           name: 'Fim de tarde', azimuthDeg: -148, shadowLength: 1.1, shadowAlpha: 0.36,
-          key: [1.03, 0.97, 0.875], shadow: [58, 52, 104], highlight: [255, 240, 208],
+          key: [1.02, 0.985, 0.92], shadow: [58, 52, 104], highlight: [255, 240, 208], lamps: false,
         },
         meioDia: {
           name: 'Meio-dia', azimuthDeg: -115, shadowLength: 0.45, shadowAlpha: 0.34,
-          key: [1.02, 1.02, 1.0], shadow: [52, 60, 88], highlight: [255, 255, 250],
+          key: [1.02, 1.02, 1.0], shadow: [52, 60, 88], highlight: [255, 255, 250], lamps: false,
         },
         noite: {
           name: 'Noite', azimuthDeg: -62, shadowLength: 0.8, shadowAlpha: 0.5,
-          key: [0.44, 0.5, 0.7], shadow: [6, 8, 30], highlight: [226, 238, 255],
+          key: [0.34, 0.38, 0.45], shadow: [6, 8, 30], highlight: [226, 238, 255], lamps: true,
         },
       },
+    },
+
+    /**
+     * Partículas: quantidades por acontecimento (na qualidade alta) e vidas em segundos. Os
+     * respingos que formam a mancha não entram na conta: voam sempre, em qualquer qualidade.
+     */
+    particles: {
+      enabled: true,
+      muzzle: { count: 8, life: 0.22 },
+      impact: { count: 14, life: 0.38, flight: 0.2 },
+      trail: { everyUnits: 6, life: 0.34 },
+      dust: { everyUnits: 6, skid: 5, life: 0.5 },
+      elimination: { count: 64, life: 0.75 },
+      respawn: { count: 28, life: 0.5 },
+      bonus: { count: 22, life: 0.5 },
+    },
+
+    /** Feixes de luz com poeira e clarão da pistola. Intensidades de 0 a 1. */
+    beams: {
+      enabled: true,
+      /** Sol entrando de lado; no preset com `lamps`, viram cones de refletor. */
+      sun: 0.13,
+      lamp: 0.3,
+      spacing: 74,
+      motes: 0.55,
+      muzzleFlash: 0.55,
+      flashSec: 0.09,
+    },
+
+    /** Sensação de velocidade. */
+    motion: {
+      enabled: true,
+      streakLength: 17,
+      ghost: 0.26,
+      ghostSec: 0.2,
+      blurSec: 0.28,
+    },
+
+    /** Correção de cor final, por preset de luz. O HUD fica de fora. */
+    grade: {
+      enabled: true,
+      /**
+       * Tons dos jogadores, na ordem de COLORS. Amarelo mais claro e verde mais escuro que os
+       * originais: para daltônicos os dois só se separam pela luminosidade (tests/palette.test.ts).
+       */
+      playerColors: ['#ff1f8f', '#00bfe6', '#ffdc2e', '#55b400'],
+      presets: {
+        fimDeTarde: { contrast: 1.07, saturation: 1.1, temperature: 0.05, vignette: 0.1 },
+        meioDia: { contrast: 1.06, saturation: 1.08, temperature: 0, vignette: 0.08 },
+        noite: { contrast: 1.1, saturation: 1.08, temperature: -0.1, vignette: 0.16 },
+      },
+      /** A vinheta segue a borda da arena, não a de cada tela, para não emoldurar o celular. */
+      vignetteReach: 26,
     },
   },
 } as const;

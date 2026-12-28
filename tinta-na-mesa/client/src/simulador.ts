@@ -192,6 +192,15 @@ qualitySelect.addEventListener('change', () => {
   governor.reset();
   qualitySelect.blur();
 });
+// Estes três efeitos já existem no desenho, mas as regras que os disparam só chegam na etapa 2 do jogo.
+$('effects').addEventListener('click', () => {
+  const current = world;
+  (['eliminacao', 'renascimento', 'gota'] as const).forEach((type, i) => setTimeout(() => {
+    if (world !== current) return;
+    const p = world.players[0];
+    views.forEach((v) => v.onEffect(type, p.x, p.y, type === 'eliminacao' ? 1 : 0, 4242 + i));
+  }, i * 1100));
+});
 $('clear').addEventListener('click', () => views.forEach((v) => v.clearPaint()));
 // Depois de usar um controle do topo, o teclado volta para o jogo.
 document.querySelector('header')!.addEventListener('pointerup', () => setTimeout(() => {

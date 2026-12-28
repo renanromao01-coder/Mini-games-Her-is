@@ -7,6 +7,10 @@ export const TECHNIQUES = {
   brilho: { name: 'Brilho e secagem', enabled: CONFIG.visual.gloss.enabled },
   oclusao: { name: 'Oclusão', enabled: CONFIG.visual.occlusion.enabled },
   luz: { name: 'Luz global', enabled: CONFIG.visual.light.enabled },
+  particulas: { name: 'Partículas', enabled: CONFIG.visual.particles.enabled },
+  feixes: { name: 'Feixes de luz', enabled: CONFIG.visual.beams.enabled },
+  movimento: { name: 'Velocidade', enabled: CONFIG.visual.motion.enabled },
+  cor: { name: 'Correção de cor', enabled: CONFIG.visual.grade.enabled },
 } as const;
 
 export type Technique = keyof typeof TECHNIQUES;
