@@ -1,5 +1,6 @@
-import { COLORS } from '../../../shared/config';
+import { CONFIG } from '../../../shared/config';
 import { makeRng } from '../../../shared/rng';
+import type { Palette } from './palette';
 
 const INK = '#241f30';
 
@@ -22,17 +23,14 @@ export function makeStain(color: number, seed: number): Stain {
 export function drawCharacter(
   ctx: CanvasRenderingContext2D,
   o: { x: number; y: number; angle: number; color: number; walk: number; recoil: number; flash: number; stains: Stain[] },
+  pal: Palette,
+  gloss: boolean,
 ): void {
-  const color = COLORS[o.color].hex;
+  const color = pal.paints[o.color].wet;
   const swing = Math.sin(o.walk) * 1.6;
 
   ctx.save();
   ctx.translate(o.x, o.y);
-  ctx.fillStyle = 'rgba(30,26,40,.26)';
-  ctx.beginPath();
-  ctx.ellipse(1, 1.8, 5.6, 5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
   ctx.rotate(o.angle);
   ctx.strokeStyle = INK;
   ctx.lineWidth = 0.75;
@@ -47,25 +45,25 @@ export function drawCharacter(
   };
 
   // Pés
-  shape('#3b3548', () => ctx.ellipse(swing, -2.7, 1.9, 1.2, 0, 0, Math.PI * 2));
-  shape('#3b3548', () => ctx.ellipse(-swing, 2.7, 1.9, 1.2, 0, 0, Math.PI * 2));
+  shape(pal.css('#3b3548'), () => ctx.ellipse(swing, -2.7, 1.9, 1.2, 0, 0, Math.PI * 2));
+  shape(pal.css('#3b3548'), () => ctx.ellipse(-swing, 2.7, 1.9, 1.2, 0, 0, Math.PI * 2));
 
   // Pistola de tinta, com o reservatório da cor do jogador
   const back = -o.recoil * 1.4;
-  shape('#4a4458', () => ctx.roundRect(2.4 + back, 1.1, 6.6, 1.9, 0.5));
-  shape('#f4f2ee', () => ctx.roundRect(8.2 + back, 0.8, 1.3, 2.5, 0.4));
+  shape(pal.css('#4a4458'), () => ctx.roundRect(2.4 + back, 1.1, 6.6, 1.9, 0.5));
+  shape(pal.css('#f4f2ee'), () => ctx.roundRect(8.2 + back, 0.8, 1.3, 2.5, 0.4));
   shape(color, () => ctx.arc(5.2 + back, 3.4, 1.35, 0, Math.PI * 2));
 
   // Ombros e mãos
   shape(color, () => ctx.ellipse(-0.6, 0, 3.1, 4.9, 0, 0, Math.PI * 2));
-  shape('#f7d3b5', () => ctx.arc(3.7 + back, 3.4, 1.15, 0, Math.PI * 2));
-  shape('#f7d3b5', () => ctx.arc(4.5 + back, 0.2, 1.15, 0, Math.PI * 2));
+  shape(pal.css('#f7d3b5'), () => ctx.arc(3.7 + back, 3.4, 1.15, 0, Math.PI * 2));
+  shape(pal.css('#f7d3b5'), () => ctx.arc(4.5 + back, 0.2, 1.15, 0, Math.PI * 2));
 
   // Capacete: cor, faixa branca e visor
   shape(color, () => ctx.arc(0, 0, 3.7, 0, Math.PI * 2));
   ctx.fillStyle = 'rgba(255,255,255,.88)';
   ctx.fillRect(-3.3, -0.65, 4.6, 1.3);
-  shape('#2f3a5c', () => {
+  shape(pal.css('#2f3a5c'), () => {
     ctx.arc(0, 0, 3.7, -0.85, 0.85);
     ctx.quadraticCurveTo(1.5, 0, Math.cos(0.85) * 3.7, -Math.sin(0.85) * 3.7);
   });
@@ -77,7 +75,7 @@ export function drawCharacter(
     ctx.arc(0, 0, 3.7, 0, Math.PI * 2);
     ctx.clip();
     for (const s of o.stains) {
-      ctx.fillStyle = COLORS[s.color].hex;
+      ctx.fillStyle = pal.paints[s.color].wet;
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.arc(s.x + s.r, s.y + s.r * 0.7, s.r * 0.45, 0, Math.PI * 2);
@@ -87,10 +85,21 @@ export function drawCharacter(
   }
 
   ctx.rotate(-o.angle);
-  ctx.fillStyle = 'rgba(255,255,255,.75)';
-  ctx.beginPath();
-  ctx.ellipse(-1.3, -1.9, 1, 0.6, -0.6, 0, Math.PI * 2);
-  ctx.fill();
+  // Reflexo na direção da luz global, qualquer que seja o lado para onde ele olha
+  if (gloss) {
+    const k = CONFIG.visual.gloss.helmet;
+    for (const [d, r, alpha] of [[1.7, 1.35, 0.4], [1.95, 0.75, 1]]) {
+      ctx.fillStyle = pal.highlight(alpha * k);
+      ctx.beginPath();
+      ctx.arc(pal.lx * d, pal.ly * d, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    ctx.beginPath();
+    ctx.ellipse(-1.3, -1.9, 1, 0.6, -0.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   if (o.flash > 0) {
     ctx.globalAlpha = o.flash * 0.8;

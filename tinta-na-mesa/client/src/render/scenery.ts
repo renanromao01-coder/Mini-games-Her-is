@@ -1,6 +1,7 @@
 import type { Rect } from '../../../shared/geometry';
 import type { Obstacle } from '../../../shared/obstacles';
 import { makeRng } from '../../../shared/rng';
+import type { Palette } from './palette';
 
 /** Piso antigo, que reinicia em cada tela. Fica só para comparar com o de floor.ts no simulador. */
 export function drawFloor(ctx: CanvasRenderingContext2D, r: Rect, seed: number): void {
@@ -45,25 +46,19 @@ export function obstaclePath(ctx: CanvasRenderingContext2D, o: Obstacle): void {
   else ctx.roundRect(o.x, o.y, o.w, o.h, 1.2);
 }
 
-/** `scale` é px por unidade: a sombra do canvas não acompanha a transformação. */
-export function drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle, scale: number): void {
+/** Obstáculo chapado, usado com o relevo desligado. A sombra é desenhada à parte (shade.ts). */
+export function drawObstacleFlat(ctx: CanvasRenderingContext2D, o: Obstacle, pal: Palette): void {
   const cx = o.x + o.w / 2;
   const cy = o.y + o.h / 2;
-  ctx.save();
-  ctx.shadowColor = 'rgba(30,26,40,.42)';
-  ctx.shadowBlur = 3 * scale;
-  ctx.shadowOffsetX = 1.2 * scale;
-  ctx.shadowOffsetY = 2 * scale;
-  ctx.fillStyle = { caixote: '#c08a52', barreira: '#8f96a3', barril: '#55617a' }[o.kind];
+  ctx.fillStyle = pal.css({ caixote: '#c08a52', barreira: '#8f96a3', barril: '#55617a' }[o.kind]);
   obstaclePath(ctx, o);
   ctx.fill();
-  ctx.restore();
 
   ctx.save();
   obstaclePath(ctx, o);
   ctx.clip();
   if (o.kind === 'caixote') {
-    ctx.strokeStyle = '#9c6b3a';
+    ctx.strokeStyle = pal.css('#9c6b3a');
     ctx.lineWidth = 0.5;
     for (let i = 1; i < 5; i++) {
       ctx.beginPath();
@@ -71,7 +66,7 @@ export function drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle, scale: 
       ctx.lineTo(o.x + o.w, o.y + (o.h * i) / 5);
       ctx.stroke();
     }
-    ctx.strokeStyle = '#d7a56c';
+    ctx.strokeStyle = pal.css('#d7a56c');
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.moveTo(o.x, o.y);
@@ -82,7 +77,7 @@ export function drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle, scale: 
   } else if (o.kind === 'barreira') {
     const horizontal = o.w > o.h;
     const long = Math.max(o.w, o.h);
-    ctx.fillStyle = '#f3f1ea';
+    ctx.fillStyle = pal.css('#f3f1ea');
     for (let d = 2; d < long; d += 8) {
       ctx.beginPath();
       if (horizontal) {
@@ -99,12 +94,12 @@ export function drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle, scale: 
       ctx.fill();
     }
   } else {
-    ctx.strokeStyle = '#7785a3';
+    ctx.strokeStyle = pal.css('#7785a3');
     ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.arc(cx, cy, o.w / 2 - 1.2, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = '#3d465a';
+    ctx.fillStyle = pal.css('#3d465a');
     ctx.beginPath();
     ctx.arc(cx + 2, cy - 1.8, 1.2, 0, Math.PI * 2);
     ctx.fill();

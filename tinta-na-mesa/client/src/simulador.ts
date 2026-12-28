@@ -1,9 +1,10 @@
 import { Bot } from '../../shared/bot';
-import { COLORS, CONFIG, type QualityLevel } from '../../shared/config';
+import { CONFIG, type LightPreset, type QualityLevel } from '../../shared/config';
 import { buildArena, type Slot } from '../../shared/layout';
 import { World, type PlayerInput } from '../../shared/world';
 import { Keyboard, KEYMAPS } from './input/keyboard';
-import { QualityGovernor, type VisualSettings } from './render/quality';
+import { Palette } from './render/palette';
+import { QualityGovernor, TECHNIQUES, type Technique, type VisualSettings } from './render/quality';
 import { ScreenView } from './render/ScreenView';
 
 const { long, short } = CONFIG.screen;
@@ -26,7 +27,7 @@ const layoutSelect = $<HTMLSelectElement>('layout');
 const gapInput = $<HTMLInputElement>('gap');
 const seedInput = $<HTMLInputElement>('seed');
 const qualitySelect = $<HTMLSelectElement>('quality');
-const floorBox = $<HTMLInputElement>('floor');
+const presetSelect = $<HTMLSelectElement>('preset');
 const botBoxes = [$<HTMLInputElement>('bot-0'), $<HTMLInputElement>('bot-1')];
 
 LAYOUTS.forEach((l, i) => layoutSelect.add(new Option(l.name, String(i))));
@@ -35,17 +36,28 @@ layoutSelect.value = innerHeight > innerWidth ? '2' : '0';
 gapInput.max = String(CONFIG.gap.max);
 gapInput.value = String(CONFIG.gap.default);
 
-floorBox.checked = CONFIG.visual.floor.enabled;
-
-// Cena por endereço, para comparar sempre a mesma: /simulador?mesa=5&semente=2026&piso=antigo
+// Cena por endereço, para comparar sempre a mesma: /simulador?mesa=5&semente=2026&luz=noite&sem=piso,relevo
+// (sem=tudo mostra o desenho original)
 const params = new URLSearchParams(location.search);
 if (LAYOUTS[Number(params.get('mesa') ?? NaN)]) layoutSelect.value = params.get('mesa')!;
 if (params.get('semente')) seedInput.value = params.get('semente')!;
-if (params.get('piso') === 'antigo') floorBox.checked = false;
+const without = (params.get('sem') ?? '').split(',');
 
 const keyboard = new Keyboard();
 const governor = new QualityGovernor();
-const visual: VisualSettings = { quality: 'alto', floor: floorBox.checked };
+const techniques = Object.keys(TECHNIQUES) as Technique[];
+const visual: VisualSettings = {
+  quality: 'alto',
+  preset: CONFIG.visual.light.preset,
+  on: Object.fromEntries(techniques.map((t) => [
+    t, TECHNIQUES[t].enabled && !without.includes(t) && !without.includes('tudo'),
+  ])) as VisualSettings['on'],
+};
+for (const [id, p] of Object.entries(CONFIG.visual.light.presets)) presetSelect.add(new Option(p.name, id));
+const asked = params.get('luz') ?? '';
+if (asked in CONFIG.visual.light.presets) visual.preset = asked as LightPreset;
+presetSelect.value = visual.preset;
+
 let world: World;
 let views: ScreenView[] = [];
 let phones: HTMLElement[] = [];
@@ -89,9 +101,17 @@ function fit() {
   });
 }
 
+/** Aplica uma troca de aparência sem mexer na partida. */
+function redraw() {
+  fit();
+  showScore();
+  governor.reset();
+}
+
 function showScore() {
+  const { hud } = new Palette(visual);
   $('score').innerHTML = world.players
-    .map((p) => `<span><i style="background:${COLORS[p.id].hex}"></i>${p.hitsGiven} ${p.hitsGiven === 1 ? 'acerto' : 'acertos'}</span>`)
+    .map((p) => `<span><i style="background:${hud[p.id]}"></i>${p.hitsGiven} ${p.hitsGiven === 1 ? 'acerto' : 'acertos'}</span>`)
     .join('');
 }
 
@@ -151,9 +171,20 @@ $('map').addEventListener('click', () => {
 });
 seedInput.addEventListener('change', start);
 // Estes trocam só o desenho: partida e tinta continuam, para comparar a mesma cena.
-floorBox.addEventListener('change', () => {
-  visual.floor = floorBox.checked;
-  fit();
+for (const t of techniques) {
+  const box = Object.assign(document.createElement('input'), { type: 'checkbox', id: `tec-${t}`, checked: visual.on[t] });
+  const label = document.createElement('label');
+  label.append(box, ` ${TECHNIQUES[t].name}`);
+  $('techniques').append(label);
+  box.addEventListener('change', () => {
+    visual.on[t] = box.checked;
+    redraw();
+  });
+}
+presetSelect.addEventListener('change', () => {
+  visual.preset = presetSelect.value as LightPreset;
+  redraw();
+  presetSelect.blur();
 });
 qualitySelect.addEventListener('change', () => {
   visual.quality = qualitySelect.value === 'auto' ? 'alto' : (qualitySelect.value as QualityLevel);

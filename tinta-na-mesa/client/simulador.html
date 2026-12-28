@@ -13,8 +13,14 @@
     <label>Mesa <select id="layout"></select></label>
     <label>Distância entre telas <input id="gap" type="range" min="0" step="1"><output id="gap-value"></output></label>
     <label>Semente <input id="seed" type="number" min="0" step="1" value="2026"></label>
-    <label>Qualidade <select id="quality"><option value="auto">Automática</option><option value="alto">Alta</option><option value="medio">Média</option><option value="baixo">Baixa</option></select></label>
-    <label><input id="floor" type="checkbox"> Piso novo</label>
+    <details>
+      <summary>Visual</summary>
+      <div id="visual">
+        <label>Luz <select id="preset"></select></label>
+        <label>Qualidade <select id="quality"><option value="auto">Automática</option><option value="alto">Alta</option><option value="medio">Média</option><option value="baixo">Baixa</option></select></label>
+        <div id="techniques"></div>
+      </div>
+    </details>
     <label><input id="bot-0" type="checkbox"> Bot magenta</label>
     <label><input id="bot-1" type="checkbox" checked> Bot ciano</label>
     <button id="clear" type="button">Limpar tinta</button>

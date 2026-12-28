@@ -45,11 +45,14 @@ export const CONFIG = {
 
   /** Só aparência: nada aqui muda a simulação. */
   visual: {
-    /** Níveis de qualidade: limite do devicePixelRatio e pontos de textura por unidade de mundo. */
+    /**
+     * Níveis de qualidade: limite do devicePixelRatio, pontos de textura do piso por unidade de
+     * mundo, atualizações do brilho molhado por segundo e máximo de manchas molhadas por tela.
+     */
     quality: {
-      alto: { maxDpr: 2, floorTexels: 6 },
-      medio: { maxDpr: 1.5, floorTexels: 4 },
-      baixo: { maxDpr: 1, floorTexels: 3 },
+      alto: { maxDpr: 2, floorTexels: 6, wetHz: 8, maxWet: 140 },
+      medio: { maxDpr: 1.5, floorTexels: 4, wetHz: 5, maxWet: 80 },
+      baixo: { maxDpr: 1, floorTexels: 3, wetHz: 3, maxWet: 45 },
     },
     /** Média de fps, em `windowSec` segundos, abaixo da qual a qualidade desce um nível. */
     autoQuality: { minFps: 50, windowSec: 2 },
@@ -68,9 +71,61 @@ export const CONFIG = {
       /** Fração das placas que têm rachadura. */
       crackChance: 0.3,
     },
+
+    /** Volume 2.5D dos obstáculos e espessura da tinta. Intensidades: 0 = plano, 1 = padrão. */
+    relief: { enabled: true, obstacles: 1, paint: 1 },
+
+    /** Brilho especular por material, de 0 (fosco) a 1 (espelhado). O concreto não recebe brilho. */
+    gloss: {
+      enabled: true,
+      paint: 1,
+      wood: 0.35,
+      metal: 0.9,
+      helmet: 0.85,
+      /** A tinta fica espelhada por `wetSec` e termina de secar em `drySec` segundos. */
+      wetSec: 3,
+      drySec: 20,
+    },
+
+    /** Oclusão de ambiente: escurecimento de contato. */
+    occlusion: {
+      enabled: true,
+      contact: 0.42,
+      around: 0.16,
+      character: 0.4,
+      walls: 0.34,
+      /** Até onde a sombra das paredes entra na tela, em unidades. */
+      wallReach: 9,
+    },
+
+    /**
+     * Ambiente de luz único da partida. `azimuthDeg` aponta para onde a luz ESTÁ (0 = direita,
+     * -90 = alto da mesa). `key` multiplica as cores; `shadow` é o preenchimento frio das sombras.
+     */
+    light: {
+      enabled: true,
+      preset: 'fimDeTarde',
+      /** Quanto da luz pinta a tinta dos jogadores: baixo, para as quatro cores não se confundirem. */
+      paintTint: 0.35,
+      presets: {
+        fimDeTarde: {
+          name: 'Fim de tarde', azimuthDeg: -148, shadowLength: 1.1, shadowAlpha: 0.36,
+          key: [1.03, 0.97, 0.875], shadow: [58, 52, 104], highlight: [255, 240, 208],
+        },
+        meioDia: {
+          name: 'Meio-dia', azimuthDeg: -115, shadowLength: 0.45, shadowAlpha: 0.34,
+          key: [1.02, 1.02, 1.0], shadow: [52, 60, 88], highlight: [255, 255, 250],
+        },
+        noite: {
+          name: 'Noite', azimuthDeg: -62, shadowLength: 0.8, shadowAlpha: 0.5,
+          key: [0.44, 0.5, 0.7], shadow: [6, 8, 30], highlight: [226, 238, 255],
+        },
+      },
+    },
   },
 } as const;
 
+export type LightPreset = keyof typeof CONFIG.visual.light.presets;
 export type QualityLevel = keyof typeof CONFIG.visual.quality;
 
 export const COLORS = [

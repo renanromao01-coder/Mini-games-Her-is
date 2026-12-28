@@ -1,10 +1,21 @@
-import { CONFIG, type QualityLevel } from '../../../shared/config';
+import { CONFIG, type LightPreset, type QualityLevel } from '../../../shared/config';
+
+/** Técnicas visuais que podem ser desligadas uma a uma, com o nome mostrado no simulador. */
+export const TECHNIQUES = {
+  piso: { name: 'Piso contínuo', enabled: CONFIG.visual.floor.enabled },
+  relevo: { name: 'Relevo', enabled: CONFIG.visual.relief.enabled },
+  brilho: { name: 'Brilho e secagem', enabled: CONFIG.visual.gloss.enabled },
+  oclusao: { name: 'Oclusão', enabled: CONFIG.visual.occlusion.enabled },
+  luz: { name: 'Luz global', enabled: CONFIG.visual.light.enabled },
+} as const;
+
+export type Technique = keyof typeof TECHNIQUES;
 
 /** O que cada tela usa para desenhar; trocar não afeta a simulação. */
 export interface VisualSettings {
   quality: QualityLevel;
-  /** Piso procedural; desligado, usa o antigo. */
-  floor: boolean;
+  preset: LightPreset;
+  on: Record<Technique, boolean>;
 }
 
 const ORDER: QualityLevel[] = ['alto', 'medio', 'baixo'];
