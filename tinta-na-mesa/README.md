@@ -30,6 +30,10 @@ Projeto em pausa desde 28/12/2026, a pedido dele.
   sempre cada um no seu celular (decisão do Renan): no 2 contra 2 são 4 celulares, dois de cada lado da
   rede. Demais regras ainda por definir com ele. Sugestão do Claude: mostrar a altura da bola
   pelo tamanho dela e pela sombra no chão.
+  - *A avaliar se vale a pena:* botão de trocar de lado no 2 contra 2, que inverte a posição do seu personagem
+    com a do aliado para alcançar uma bola do outro lado. Uso limitado; o Renan teme que cause confusão.
+    Opinião do Claude: testar só depois do vôlei básico; recarga por dupla, aviso visual forte nos dois
+    celulares, e cada um continua controlando o próprio personagem pelo próprio celular.
 - **Celular que sai do lugar:** detectar pelo sensor de movimento, pausar para todos e reposicionar.
 - **Antes de seguir:** testar com 2 celulares reais (conforto, alinhamento, quanto escorregam).
 - **Defeito conhecido:** no celular, o personagem do jogador às vezes fica no desenho 2D enquanto o do
