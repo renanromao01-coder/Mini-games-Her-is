@@ -5,6 +5,7 @@ import type { Seat } from '../../../shared/mesa-discos';
 import { NetGame } from '../../../shared/rede';
 import { Lobby } from '../net/lobby';
 import { keepAwake, type Party, type Start } from '../net/party';
+import { Signal } from '../net/sinal';
 import { beat, discHum, SOUND, vibrate } from '../ui/audio';
 import { backButton, choices, el, icon, loop, soundButton, type Mount } from '../ui/kit';
 import { COLORS, DiscTable, PLAYER } from './draw';
@@ -122,7 +123,8 @@ export const mount: Mount = (root, exit, join = null) => {
   // ---------- partida ----------
   const score = el('div', { class: 'disc-score', ariaLabel: 'Placar' });
   const pauseButton = backButton(() => finish());
-  const hud = el('div', { class: 'hud', hidden: true }, pauseButton, score, soundButton());
+  const signal = new Signal();
+  const hud = el('div', { class: 'hud', hidden: true }, pauseButton, score, soundButton(), signal.node);
   const pad = el('div', { class: 'glide', hidden: true }, 'Deslize o dedo aqui para mover a raquete');
   const waiting = el('div', { class: 'hint', hidden: true });
   stage.append(hud, pad, waiting);
@@ -247,6 +249,7 @@ export const mount: Mount = (root, exit, join = null) => {
       lobby.rest();
     }
     waiting.hidden = true;
+    signal.show(null);
     table.setup(demo.shape, 'equipes');
     deck.forEach((d) => d.node.remove());
     deck = [];
@@ -425,6 +428,7 @@ export const mount: Mount = (root, exit, join = null) => {
       return finish();
     }
     const text = game.waiting !== null && w.winner === null ? 'Esperando o outro celular…' : '';
+    signal.show(game.latency);
     waiting.hidden = !text;
     waiting.textContent = text;
   }

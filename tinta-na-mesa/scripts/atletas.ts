@@ -1,9 +1,9 @@
-/** Esculpe os atletas do vôlei e grava `client/src/volei/corpos.json`. Rodar com `npm run atletas` ao mudar `formas.ts`. */
+/** Esculpe o atleta do vôlei e grava `client/src/volei/corpos.json`. Rodar com `npm run atletas` ao mudar `formas.ts`. */
 import { writeFileSync } from 'node:fs';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { LOOKS, sculpt } from '../client/src/volei/formas';
+import { sculpt } from '../client/src/volei/formas';
 
-const TARGET: Record<string, number> = { skin: 9000, shirt: 2400, cloth: 5200, hair: 2600 };
+const TARGET: Record<string, number> = { skin: 9000, shirt: 2600, cap: 1200, cloth: 5200, hair: 1600 };
 
 await MeshoptSimplifier.ready;
 const chunks: Uint8Array[] = [];
@@ -12,7 +12,7 @@ const push = (a: Int16Array | Int8Array | Uint8Array | Uint16Array) => {
   b.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
   chunks.push(b);
 };
-const counts = LOOKS.map((look) => sculpt(look).map(({ kind, geometry: g }) => {
+const counts = sculpt().map(({ kind, geometry: g }) => {
   const position = Float32Array.from(g.attributes.position.array);
   const n = position.length / 3;
   const extra = new Float32Array(n * 6);
@@ -34,9 +34,9 @@ const counts = LOOKS.map((look) => sculpt(look).map(({ kind, geometry: g }) => {
   pick('skinIndex', 4, new Uint8Array(used * 4), 1);
   pick('skinWeight', 4, new Uint8Array(used * 4), 255);
   push(Uint16Array.from(index));
-  console.log(look.name, kind, full.length / 3, '->', index.length / 3, 'triângulos,', used, 'pontos');
+  console.log(kind, full.length / 3, '->', index.length / 3, 'triângulos,', used, 'pontos');
   return [kind, used, index.length];
-}));
+});
 const data = Buffer.concat(chunks).toString('base64');
 writeFileSync(new URL('../client/src/volei/corpos.json', import.meta.url), JSON.stringify({ counts, data }));
 console.log((data.length / 1e6).toFixed(2), 'MB');

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Athlete } from '../../../shared/volei';
+import { TRAITS } from '../../../shared/atletas';
+import { VOLEI, type Athlete } from '../../../shared/volei';
 import { ANKLE, B, HIP, LOOKS, SCULPT, SHIN, THIGH, skeleton, type Look, type Piece } from './formas';
 
 export { LOOKS };
@@ -59,10 +60,9 @@ function shirtTexture(look: Look) {
     g.globalAlpha = 0.92;
     for (const s of [-1, 1]) {
       g.beginPath();
-      g.moveTo(half + 256 + s * 128, 512);
-      g.quadraticCurveTo(half + 256 + s * 150, 330, half + 256 + s * 256, 200);
-      g.lineTo(half + 256 + s * 256, 232);
-      g.quadraticCurveTo(half + 256 + s * 172, 350, half + 256 + s * 150, 512);
+      g.moveTo(half + 256 + s * 118, 512);
+      g.quadraticCurveTo(half + 256 + s * 132, 400, half + 256 + s * 178, 320);
+      g.lineTo(half + 256 + s * 190, 512);
       g.fill();
     }
     g.globalAlpha = 1;
@@ -104,12 +104,12 @@ function projectShirt(geo: THREE.BufferGeometry) {
   return flat;
 }
 
-interface Packed { counts: [string, number, number][][]; data: string }
-let bodies: Piece[][] = [];
+interface Packed { counts: [string, number, number][]; data: string }
+let body: Piece[] = [];
 
-/** Carrega os corpos já esculpidos (gravados por scripts/atletas.ts). */
+/** Carrega o corpo já esculpido (gravados por scripts/atletas.ts). */
 export async function loadBodies() {
-  if (bodies.length) return;
+  if (body.length) return;
   const { counts, data } = (await import('./corpos.json')).default as unknown as Packed;
   const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
   let at = 0;
@@ -118,7 +118,7 @@ export async function loadBodies() {
     at += Math.ceil((n * size) / 4) * 4;
     return a;
   };
-  bodies = counts.map((list) => list.map(([kind, points, corners]) => {
+  body = counts.map(([kind, points, corners]) => {
     const geometry = new THREE.BufferGeometry();
     // Posição em décimos de milímetro.
     const position = Float32Array.from(take(Int16Array, 2, points * 3), (v) => v / 10000);
@@ -129,7 +129,7 @@ export async function loadBodies() {
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(take(Uint8Array, 1, points * 4), 4, true));
     geometry.setIndex(new THREE.BufferAttribute(take(Uint16Array, 2, corners), 1));
     return { kind: kind as Piece['kind'], geometry: kind === 'shirt' ? projectShirt(geometry) : geometry };
-  }));
+  });
 }
 
 /** Relevo fino calculado no próprio corpo: dobras no pano, poros na pele. */
@@ -172,6 +172,8 @@ export class AthleteModel {
   private readonly feet: Foot[] = [0, 1].map(() => ({ x: 0, y: 0, u: -1, lift: 0, yaw: 0, fromX: 0, fromY: 0 }));
   private readonly at = { x: Infinity, y: 0 };
   private readonly vel = { x: 0, y: 0 };
+  /** Quando começa a se levantar do mergulho. */
+  private readonly rise: number;
   private phase = 0;
   private moving = false;
   /** Quanto as pernas obedecem ao chão (1) ou só à pose (0, no ar). */
@@ -192,15 +194,15 @@ export class AthleteModel {
   /** Joelhos que cedem no pouso e voltam. */
   private squash = 0;
   private squashV = 0;
-  private tail = { x: 0, v: 0 };
 
   constructor(id: number) {
     const look = LOOKS[id];
-    const parts = bodies[id];
-    this.bones = skeleton(look);
+    this.rise = VOLEI.dive.time + VOLEI.dive.recover * TRAITS[id].dive.recover * 0.5;
+    const parts = body;
+    this.bones = skeleton();
     this.rest = this.bones.map((b) => b.position.clone());
     this.root.add(this.bones[B.hip]);
-    this.root.scale.setScalar(look.height);
+    this.root.scale.setScalar(TRAITS[id].height);
     // O esqueleto precisa estar na pose em que o corpo foi esculpido na hora de ligar os dois.
     for (const [s, arm, leg] of [[-1, B.armL, B.legL], [1, B.armR, B.legR]]) {
       this.bones[arm].rotation.z = s * SCULPT.arm;
@@ -217,6 +219,7 @@ export class AthleteModel {
     const make = {
       skin: () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52 }); relief(m, 330, 0.00006); return m; },
       shirt: () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.texture, roughness: 0.78 }); relief(m, 21, 0.005); return m; },
+      cap: () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, color: look.jersey, roughness: 0.85 }); relief(m, 60, 0.0004); return m; },
       cloth: () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }); relief(m, 34, 0.0016); return m; },
       hair: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }),
     };
@@ -474,12 +477,6 @@ export class AthleteModel {
     this.gaze.yaw += (yaw - this.gaze.yaw) * k;
     this.gaze.pitch += (up - this.gaze.pitch) * k;
     this.bones[B.head].rotation.set(clamp(this.gaze.pitch + j.lean * 0.8 + j.pitch * 0.55, -0.6, 0.72), this.gaze.yaw, 0, 'YXZ');
-    // Rabo de cavalo com inércia
-    const want = clamp(Math.hypot(p.vx, p.vy) * 0.13 - p.vz * 0.16 - j.lean * 0.3, -0.7, 1.6);
-    const h = Math.min(dt, 0.03);
-    this.tail.v += ((want - this.tail.x) * 90 - this.tail.v * 9) * h;
-    this.tail.x += this.tail.v * h;
-    this.bones[B.tail].rotation.set(-this.tail.x, 0, Math.sin(this.phase * Math.PI * 2) * 0.18 * Math.min(1, Math.hypot(p.vx, p.vy) / 3));
   }
 
   /** Pose que ele busca, com que força e com quanto amortecimento. */
@@ -492,7 +489,7 @@ export class AthleteModel {
       case 'saque': return p.poseT < 0.09 ? [POSES.bate, 40, 0.85] : [POSES.segue, 20, 0.8];
       case 'lancando': return [POSES.lanca, 13, 0.85];
       case 'bloqueio': return [POSES.bloqueia, 24, 0.8];
-      case 'mergulho': return p.poseT < 0.62 ? [POSES.mergulha, 20, 0.85] : [POSES.levanta, 11, 0.9];
+      case 'mergulho': return p.poseT < this.rise ? [POSES.mergulha, 20, 0.85] : [POSES.levanta, 11, 0.9];
       case 'festa': return [Math.sin(clock * 6.5 + p.id) > -0.2 ? POSES.festa1 : POSES.festa2, 12, 0.8];
       case 'triste': return [POSES.triste, 5, 1];
       default:

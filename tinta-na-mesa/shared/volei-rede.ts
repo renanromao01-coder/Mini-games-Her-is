@@ -34,7 +34,7 @@ const round = (n: number) => Math.round(n * 1e4) / 1e4;
 export function packState(s: VolleySave): Wire[] {
   return [
     [...GAME.map((k) => round(s[k])), PHASES.indexOf(s.phase), s.winner, Number(s.fromServe), ...s.score, ...s.turn],
-    [...BALL.map((k) => round(s.ball[k])), Number(s.ball.power), Number(s.ball.inHand)],
+    [...BALL.map((k) => round(s.ball[k])), Number(s.ball.power), Number(s.ball.inHand), s.ball.aura],
     s.plan ? [...PLAN.map((k) => round(s.plan![k])), KINDS.indexOf(s.plan.kind), Number(s.plan.out)] : [],
     ...s.players.map((p) => [
       ...BODY.map((k) => round(p[k])), ...STATS.map((k) => p.stats[k]),
@@ -55,7 +55,7 @@ export function unpackState(w: Wire[], base: VolleySave): VolleySave {
     ...(read(game, GAME) as unknown as VolleySave),
     phase: PHASES[game[g]!], winner: game[g + 1] as 0 | 1 | null, fromServe: !!game[g + 2],
     score: [game[g + 3]!, game[g + 4]!], turn: [game[g + 5]!, game[g + 6]!],
-    ball: { ...at, prevX: at.x, prevY: at.y, prevZ: at.z, power: !!ball[BALL.length], inHand: !!ball[BALL.length + 1] },
+    ball: { ...at, prevX: at.x, prevY: at.y, prevZ: at.z, power: !!ball[BALL.length], inHand: !!ball[BALL.length + 1], aura: ball[BALL.length + 2] ?? 0 },
     plan: plan.length ? { ...(read(plan, PLAN) as unknown as Plan), kind: KINDS[plan[PLAN.length]!], out: !!plan[PLAN.length + 1] } : null,
     players: players.map((l, i) => {
       const b = read(l, BODY) as unknown as Athlete;

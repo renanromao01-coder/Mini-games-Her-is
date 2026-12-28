@@ -33,3 +33,4 @@
 .seat-map text { fill: #fff; font: 800 42px system-ui, sans-serif; pointer-events: none; }
 .seat-map g { cursor: grab; }
 .discos-stage .hud.low { inset: auto 8px calc(max(6px, env(safe-area-inset-bottom)) + 62px); }
+.discos-stage .hud.low .signal { top: auto; bottom: calc(100% + 2px); }

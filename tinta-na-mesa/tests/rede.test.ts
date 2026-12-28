@@ -4,7 +4,11 @@ import { NetGame, type NetMessage } from '../shared/rede';
 import { VolleyBot, VolleyWorld } from '../shared/volei';
 import { packState, unpackState, volleyRules } from '../shared/volei-rede';
 
-const quick = (seed: number) => new VolleyWorld(2, [true, true, true, true], 'normal', seed);
+const quick = (seed: number, format: 1 | 2 = 2) => {
+  const w = new VolleyWorld(format, [true, true, true, true].slice(0, format * 2), 'normal', seed);
+  w.relief = true;
+  return w;
+};
 
 describe('partida entre aparelhos', () => {
   it('guardar, mandar e carregar dá a mesma continuação', () => {
@@ -61,4 +65,37 @@ describe('partida entre aparelhos', () => {
       expect(n.points.slice(0, shared)).toEqual(host.points.slice(0, shared));
     }
   });
+
+  it('com 100 ms de atraso ainda dá tempo de defender um ataque', () => {
+    const seen: number[] = [];
+    for (let seed = 1; seed <= 5; seed++) {
+      const nodes = ['a', 'b'].map((id, i) => {
+        const world = quick(seed, 1);
+        return { id, i, world, net: new NetGame(volleyRules(world), ['a', 'b'], id, 'a'), bot: new VolleyBot(i, 'normal', i + 3, world), due: 0, first: new Map<string, number>() };
+      });
+      const mail: { at: number; to: number; from: string; m: NetMessage }[] = [];
+      for (let k = 0; k < 60 * 120; k++) {
+        const t = k / 120;
+        while (mail.length && mail[0].at <= t) { const x = mail.shift()!; nodes[x.to].net.receive(x.from, x.m); }
+        for (const n of nodes) {
+          n.due += n.net.rate / 120;
+          while (n.due >= 1 / 60) {
+            n.due -= 1 / 60;
+            n.net.advance({ [n.i]: n.bot.think(n.world) });
+            const w = n.world;
+            const p = w.plan;
+            if (p?.kind !== 'manchete' || p.player !== n.i || w.phase !== 'jogo' || w.ball.hot < 8.4) continue;
+            // Tempo real que sobra quando este aparelho vê pela primeira vez a jogada que valeu.
+            const key = `${Math.round(p.made * 20)}:${Math.round(p.x)}`;
+            if (!n.first.has(key)) n.first.set(key, w.timeLeft / w.timeScale);
+            if (Math.abs(w.timeLeft) < 0.012 && w.timeScale < 1) seen.push(n.first.get(key)!);
+          }
+        }
+        if (k % 4 === 0) for (const n of nodes) mail.push({ at: t + 0.1, to: 1 - n.i, from: n.id, m: JSON.parse(JSON.stringify(n.net.message())) });
+      }
+    }
+    seen.sort((a, b) => a - b);
+    expect(seen.length).toBeGreaterThan(8);
+    expect(seen[seen.length >> 1]).toBeGreaterThan(0.42);
+  }, 20000);
 });

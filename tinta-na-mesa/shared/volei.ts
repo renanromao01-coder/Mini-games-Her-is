@@ -1,3 +1,4 @@
+import { NEUTRAL, TRAITS, type Traits } from './atletas';
 import { clamp } from './geometry';
 import { makeRng, type Rng } from './rng';
 
@@ -26,6 +27,8 @@ export const VOLEI = {
   spike: { fraco: 8.5, bom: 12, perfeito: 15, forte: 18.5 },
   /** Câmera lenta durante o salto de quem ataca, para dar tempo de mirar. */
   slowmo: 0.5,
+  /** Entre aparelhos a bola chega atrasada: quem defende um ataque ganha este ritmo mais lento. */
+  relief: 0.6,
   tapSec: 0.2,
   pause: { point: 2.3 },
 } as const;
@@ -82,6 +85,8 @@ export interface Ball {
   power: boolean;
   /** Velocidade do golpe, para o rastro. */
   hot: number;
+  /** Cor do último golpe: 0 fraco, 1 bom, 2 perfeito (dourado), 3 ataque forte (roxo). */
+  aura: number;
   inHand: boolean;
 }
 
@@ -131,8 +136,12 @@ export const attackDir = (side: number) => (side === 0 ? -1 : 1);
 
 export class VolleyWorld {
   readonly players: Athlete[] = [];
-  readonly ball: Ball = { x: 0, y: 0, z: 1, prevX: 0, prevY: 0, prevZ: 1, vx: 0, vy: 0, vz: 0, g: V.gravity, power: false, hot: 0, inHand: true };
+  readonly ball: Ball = { x: 0, y: 0, z: 1, prevX: 0, prevY: 0, prevZ: 1, vx: 0, vy: 0, vz: 0, g: V.gravity, power: false, hot: 0, aura: 0, inHand: true };
   readonly width: number;
+  /** Habilidades de cada jogador, na ordem de `players`. */
+  readonly traits: readonly Traits[];
+  /** Partida entre aparelhos: compensa o atraso da rede na defesa. Tem de ser igual em todos. */
+  relief = false;
   score: [number, number] = [0, 0];
   phase: 'saque' | 'jogo' | 'ponto' | 'fim' = 'saque';
   /** Lado que tem a bola agora, e toques já dados por ele. */
@@ -157,8 +166,9 @@ export class VolleyWorld {
   private readonly help: (typeof HELP)[VolleyLevel];
   private events: VolleyEvent[] = [];
 
-  constructor(readonly format: Format, humans: readonly boolean[], level: VolleyLevel, seed: number) {
+  constructor(readonly format: Format, humans: readonly boolean[], level: VolleyLevel, seed: number, cast: readonly number[] = []) {
     this.rng = makeRng(seed);
+    this.traits = Array.from({ length: format * 2 }, (_, i) => TRAITS[cast[i]] ?? NEUTRAL);
     this.width = V.width[format];
     this.help = HELP[level];
     for (const side of [0, 1] as const) {
@@ -182,11 +192,13 @@ export class VolleyWorld {
     }
   }
 
-  /** Quem está saltando para atacar desacelera o jogo inteiro. */
+  /** Quem está saltando para atacar (e, entre aparelhos, quem defende) desacelera o jogo inteiro. */
   get timeScale() {
     const p = this.plan && this.players[this.plan.player];
     const aiming = p?.human && p.pose === 'salto' && !p.request?.auto && this.plan!.kind === 'ataque';
-    return aiming ? V.slowmo : 1;
+    if (aiming) return V.slowmo;
+    const digging = this.relief && p?.human && this.plan!.kind === 'manchete' && this.phase === 'jogo' && !this.fromServe && this.ball.hot > 6;
+    return digging ? V.relief : 1;
   }
 
   /** Quanto falta para o instante ideal do próximo toque. */
@@ -195,7 +207,7 @@ export class VolleyWorld {
   }
 
   get perfectWindow() {
-    return V.window.perfect * this.help.window;
+    return V.window.perfect * this.help.window * (this.plan ? this.traits[this.plan.player].timing : 1);
   }
 
   laneCenter(p: { side: number; lane: number }) {
@@ -373,7 +385,7 @@ export class VolleyWorld {
   }
 
   private jump(p: Athlete, block: boolean) {
-    p.vz = Math.sqrt(2 * V.jump.gravity * (block ? V.jump.block : V.jump.height));
+    p.vz = Math.sqrt(2 * V.jump.gravity * (block ? V.jump.block + this.traits[p.id].blockHigh * 0.7 : V.jump.height));
     p.z = 0.001;
     this.setPose(p, block ? 'bloqueio' : 'salto');
     this.events.push({ type: 'jump', player: p.id, block });
@@ -382,16 +394,17 @@ export class VolleyWorld {
   // ---------- movimento ----------
 
   private move(p: Athlete, input: VolleyInput, dt: number) {
+    const t = this.traits[p.id];
     const back = -attackDir(p.side);
     if (p.pose === 'mergulho') {
       const active = p.poseT < V.dive.time;
-      const v = active ? V.dive.speed * (1 - (p.poseT / V.dive.time) * 0.45) : 0;
+      const v = active ? V.dive.speed * t.dive.speed * (1 - (p.poseT / V.dive.time) * 0.45) : 0;
       [p.vx, p.vy] = [p.diveX * v, p.diveY * v];
-      if (p.poseT > V.dive.time + V.dive.recover) this.setPose(p, 'livre');
+      if (p.poseT > V.dive.time + V.dive.recover * t.dive.recover) this.setPose(p, 'livre');
     } else {
       const want = this.wanted(p, input);
       const len = Math.hypot(want.x, want.y);
-      const max = V.player.speed * (p.z > 0 ? 0.45 : 1);
+      const max = V.player.speed * t.speed * (p.z > 0 ? 0.45 : 1);
       const k = len > max ? max / len : 1;
       const blend = Math.min(1, (dt * V.player.accel * (p.z > 0 ? 0.6 : 1)) / 1.4);
       p.vx += (want.x * k - p.vx) * blend;
@@ -421,7 +434,7 @@ export class VolleyWorld {
       const dy = y - p.y;
       const d = Math.hypot(dx, dy);
       // Freia ao chegar, para não passar do ponto.
-      const v = Math.min(speed * V.player.speed, d * 9);
+      const v = Math.min(speed * V.player.speed * this.traits[p.id].speed, d * 9);
       return d < 0.02 ? { x: 0, y: 0 } : { x: (dx / d) * v, y: (dy / d) * v };
     };
     const back = -attackDir(p.side);
@@ -437,7 +450,7 @@ export class VolleyWorld {
     const drag = Math.hypot(input.dx, input.dy);
     if (input.held && drag > 0.22 && p.press?.mode !== 'ataque') {
       p.manual = true;
-      const speed = V.player.speed * Math.min(1, 0.35 + drag * 0.75);
+      const speed = V.player.speed * this.traits[p.id].speed * Math.min(1, 0.35 + drag * 0.75);
       const v = { x: (input.dx / drag) * speed, y: (input.dy / drag) * speed };
       if (spot && Math.hypot(spot.x - p.x, spot.y - p.y) < 0.9) {
         v.x += (spot.x - p.x) * 5;
@@ -472,7 +485,7 @@ export class VolleyWorld {
     this.phaseT = 0;
     this.plan = null;
     this.touches = this.chain = this.rally = 0;
-    Object.assign(this.ball, { inHand: true, power: false, hot: 0, vx: 0, vy: 0, vz: 0, g: V.gravity });
+    Object.assign(this.ball, { inHand: true, power: false, hot: 0, aura: 0, vx: 0, vy: 0, vz: 0, g: V.gravity });
     for (const p of this.players) {
       p.request = p.press = p.hop = null;
       p.manual = false;
@@ -534,7 +547,8 @@ export class VolleyWorld {
       for (const p of this.players) {
         if (p.side !== to || p.pose !== 'bloqueio' || p.z < 0.12 || Math.abs(p.y) > 1.5) continue;
         const off = ball.x - p.x;
-        if (Math.abs(off) > 0.68 || ball.z > V.jump.reach + 0.14 + p.z || ball.z < 1.7 || ball.power) continue;
+        const t = this.traits[p.id];
+        if (Math.abs(off) > 0.68 * t.block || ball.z > V.jump.reach + 0.14 + t.blockHigh * 0.3 + p.z || ball.z < 1.7 || ball.power) continue;
         return this.blocked(p, off);
       }
     }
@@ -545,7 +559,7 @@ export class VolleyWorld {
       ball.vz = Math.min(ball.vz, 0.5);
       ball.g = V.gravity;
       ball.power = false;
-      ball.hot = 0;
+      ball.hot = ball.aura = 0;
       this.plan = null;
       this.events.push({ type: 'net', x: ball.x, z: ball.z });
     }
@@ -553,7 +567,7 @@ export class VolleyWorld {
 
   private blocked(p: Athlete, off: number) {
     const { ball } = this;
-    const clean = Math.abs(off) < 0.46;
+    const clean = Math.abs(off) < 0.46 * this.traits[p.id].block;
     p.stats.blocks++;
     this.lastSide = p.side;
     this.lastPlayer = p.id;
@@ -571,6 +585,7 @@ export class VolleyWorld {
       this.lob(clamp(ball.x + spread * 1.2, -this.width / 2 + 0.4, this.width / 2 - 0.4), -attackDir(p.side) * (2.5 + this.rng() * 2.5), V.contact.manchete, 4);
     }
     ball.hot = clean ? 9 : 0;
+    ball.aura = clean ? 2 : 1;
     this.makePlan();
   }
 
@@ -638,8 +653,8 @@ export class VolleyWorld {
 
   // ---------- toques ----------
 
-  private gradeOf(off: number): Grade {
-    const k = this.help.window;
+  private gradeOf(p: Athlete, off: number): Grade {
+    const k = this.help.window * this.traits[p.id].timing;
     const a = Math.abs(off);
     this.lastOff = off;
     return a <= V.window.perfect * k ? 'perfeito' : a <= V.window.good * k ? 'bom' : 'fraco';
@@ -656,7 +671,7 @@ export class VolleyWorld {
       const r = p.request;
       const limit = left < -0.16;
       if (!limit && !(r && (r.auto ? left <= 0 : left < 0.3))) return;
-      const grade = limit || !r ? 'fraco' : r.auto ? 'bom' : this.gradeOf(plan.clock - r.clock);
+      const grade = limit || !r ? 'fraco' : r.auto ? 'bom' : this.gradeOf(p, plan.clock - r.clock);
       return this.serveHit(p, grade);
     }
 
@@ -668,12 +683,12 @@ export class VolleyWorld {
       const late = ball.z < 2.3 && ball.vz < 0;
       if (!r && !late) return;
       if (r?.auto && left > 0.01 && p.vz > -1.6) return;
-      const grade = late && !r ? 'fraco' : r!.auto ? (p.z > 0.45 ? 'bom' : 'fraco') : this.gradeOf(plan.clock - r!.clock);
+      const grade = late && !r ? 'fraco' : r!.auto ? (p.z > 0.45 ? 'bom' : 'fraco') : this.gradeOf(p, plan.clock - r!.clock);
       return this.spike(p, grade);
     }
 
     const dive = p.pose === 'mergulho' && p.poseT < V.dive.time + 0.08;
-    const reach = dive ? V.dive.reach : V.player.reach;
+    const reach = dive ? V.dive.reach * this.traits[p.id].dive.reach : V.player.reach;
     if (dist > reach || ball.vz > 1.5) return;
     if (dive) {
       if (ball.z < 1.15) this.pass(p, plan.kind, 'bom', null, true);
@@ -684,7 +699,7 @@ export class VolleyWorld {
     // O pedido adiantado espera a bola entrar na altura do toque.
     const zone = plan.kind === 'manchete' ? 0.5 : 0.35;
     if (ball.z > plan.z + zone && left > 0.05) return;
-    let grade = p.request ? this.gradeOf(plan.clock - p.request.clock) : 'fraco';
+    let grade = p.request ? this.gradeOf(p, plan.clock - p.request.clock) : 'fraco';
     if (grade === 'perfeito' && (dist > 0.8 || ball.power)) grade = 'bom';
     if (plan.kind === 'ataque') return this.freeBall(p, grade);
     this.pass(p, plan.kind, grade, p.request?.swipe ?? null, false);
@@ -696,6 +711,7 @@ export class VolleyWorld {
       this.chain++;
       p.stats.perfects++;
     } else this.chain = 0;
+    ball.aura = grade === 'perfeito' ? 2 : grade === 'bom' ? 1 : 0;
     if (kind === 'manchete' && ball.hot > 10) p.stats.digs++;
     this.lastSide = p.side;
     this.lastPlayer = p.id;
@@ -724,7 +740,8 @@ export class VolleyWorld {
     this.touched(p, kind, grade, false);
     const mate = this.players.find((o) => o.side === p.side && o.id !== p.id);
     const set = kind === 'levantamento';
-    const s = this.scatter(grade, set ? 0.4 : 0.65, set ? 0.95 : 1.6);
+    const k = this.traits[p.id].stray;
+    const s = this.scatter(grade, (set ? 0.4 : 0.65) * k, (set ? 0.95 : 1.6) * k);
     const half = this.width / 2 - 0.35;
     const lane = mate ? this.laneCenter(mate) : clamp(p.x * 0.75, -half + 0.6, half - 0.6);
     const side = set && swipe ? swipe.x * (mate ? 1.3 : 1.8) : 0;
@@ -780,6 +797,7 @@ export class VolleyWorld {
     this.touched(p, 'ataque', grade, true);
     this.events.push({ type: 'spike', player: p.id, grade, power: power && !tip, tip });
     ball.power = power && !tip;
+    if (ball.power) ball.aura = 3;
     if (grade === 'fraco' && !tip && this.rng() < 0.25) {
       // Bateu fora do tempo: na rede.
       this.launch(ball.x, 0, V.netHeight - 0.45, 0.14);
@@ -791,7 +809,7 @@ export class VolleyWorld {
       this.lob(to.x + s.x * 0.6, to.y + s.y * 0.6, 0, Math.max(ball.z + 0.35, V.netHeight + 0.7));
       ball.hot = 3;
     } else {
-      const speed = power ? V.spike.forte : V.spike[grade];
+      const speed = (power ? V.spike.forte : V.spike[grade]) * this.traits[p.id].power;
       this.drive(to.x + s.x, to.y + s.y, speed, 0.16);
       ball.hot = speed;
     }
@@ -806,7 +824,7 @@ export class VolleyWorld {
     this.touched(p, 'saque', grade, true);
     this.phase = 'jogo';
     this.phaseT = 0;
-    const speed = grade === 'perfeito' ? 13.2 : grade === 'bom' ? 10.5 : 8.5;
+    const speed = (grade === 'perfeito' ? 13.2 : grade === 'bom' ? 10.5 : 8.5) * this.traits[p.id].power;
     this.drive(to.x + s.x, to.y + s.y, speed, 0.2);
     ball.hot = speed * 0.8;
     this.changeSide(p);
@@ -836,7 +854,7 @@ export class VolleyWorld {
     ball.vy *= 0.45;
     ball.g = V.gravity;
     ball.power = false;
-    ball.hot = 0;
+    ball.hot = ball.aura = 0;
   }
 
   private point(side: 0 | 1, reason: Extract<VolleyEvent, { type: 'point' }>['reason'], by: number) {
@@ -926,7 +944,7 @@ export class VolleyBot {
       this.release = this.noise() * 0.8;
       this.diving = this.rng() < this.p.smart;
       this.wantsBlock = plan.kind === 'ataque' && w.players[plan.player].side !== me.side
-        && this.rng() < this.p.block * (w.format === 1 ? 0.45 : 1.5) && this.nearest(w, me, plan.x);
+        && this.rng() < this.p.block * (w.format === 1 ? 0.45 : 1.5) * w.traits[this.id].block && this.nearest(w, me, plan.x);
     }
     if (plan.player === this.id) {
       const left = w.timeLeft;

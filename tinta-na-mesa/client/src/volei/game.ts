@@ -4,8 +4,10 @@ import { NetGame } from '../../../shared/rede';
 import { volleyRules } from '../../../shared/volei-rede';
 import { Lobby } from '../net/lobby';
 import { keepAwake, type Party, type Start } from '../net/party';
+import { Signal } from '../net/sinal';
 import { load, save, SOUND, vibrate } from '../ui/audio';
 import { backButton, choices, el, loop, soundButton, type Mount } from '../ui/kit';
+import { RATINGS } from '../../../shared/atletas';
 import { LOOKS } from './athlete';
 import { VolleyScene } from './scene';
 
@@ -111,6 +113,17 @@ export const mount: Mount = (root, exit, join = null) => {
   const who = choices({ label: 'Seu atleta', store: 'volei.atleta', initial: ['0'], options: LOOKS.map((l, i) => ({ id: String(i), name: l.name })) });
   who.node.classList.add('team');
   who.node.querySelectorAll<HTMLElement>('.opt').forEach((b, i) => b.style.setProperty('--c', LOOKS[i].jersey));
+  const skills = el('div', { class: 'skills' });
+  who.node.append(skills);
+  const syncSkills = () => {
+    const id = Number(who.value()[0]);
+    const { text, bars } = RATINGS[id];
+    skills.style.setProperty('--c', LOOKS[id].jersey);
+    skills.replaceChildren(el('p', {}, el('b', {}, `${LOOKS[id].role}. `), text), el('dl', {}, ...bars.map(([name, n]) => el('div', {},
+      el('dt', {}, name), el('dd', { ariaLabel: `${n} de 5` }, ...Array.from({ length: 5 }, (_, i) => el('i', { class: i < n ? 'on' : '' })))))));
+  };
+  who.node.addEventListener('click', syncSkills);
+  syncSkills();
   const where = choices({ label: 'Onde', store: 'volei.onde', initial: ['aqui'], options: [{ id: 'aqui', name: 'Neste celular' }, { id: 'varios', name: 'Vários celulares' }] });
   const teams = choices({ label: 'Times', store: 'volei.times', initial: ['contra'], options: [{ id: 'contra', name: 'Um contra o outro' }, { id: 'juntos', name: 'Juntos contra o computador' }] });
   const helpers = choices({ label: 'Nível', store: 'volei.nivel', initial: ['facil'], options: [{ id: 'facil', name: 'Fácil' }, { id: 'normal', name: 'Normal' }, { id: 'dificil', name: 'Difícil' }] });
@@ -140,7 +153,7 @@ export const mount: Mount = (root, exit, join = null) => {
     el('li', {}, el('b', {}, 'Atacar: '), 'segure para saltar, arraste para mirar, solte no anel. Para baixo é largada.'),
     el('li', {}, el('b', {}, 'Correr: '), 'arraste. Um deslize rápido até a bola é mergulho.'),
     el('li', {}, el('b', {}, 'Bloquear: '), 'chegue perto da rede e toque na hora do ataque.'),
-    el('li', {}, el('b', {}, 'Ataque forte: '), 'acerte os três toques perfeitos.'));
+    el('li', {}, el('b', {}, 'Ataque forte: '), 'três toques perfeitos seguidos. A bola fica dourada no toque perfeito e roxa no ataque forte.'));
   const play = el('button', { type: 'button', class: 'main-btn', onclick: () => start() }, 'Jogar');
   const setup = el('div', { class: 'panel' }, el('div', {},
     el('div', { class: 'panel-head' }, backButton(exit), el('h2', {}, 'Vôlei'), soundButton()),
@@ -166,14 +179,15 @@ export const mount: Mount = (root, exit, join = null) => {
 
   // ---------- partida ----------
   const score = el('div', { class: 'volley-score', ariaLabel: 'Placar' });
-  const hud = el('div', { class: 'hud', hidden: true }, backButton(() => finish()), score, soundButton());
+  const signal = new Signal();
+  const hud = el('div', { class: 'hud', hidden: true }, backButton(() => finish()), score, soundButton(), signal.node);
   const chain = el('div', { class: 'chain', hidden: true }, el('i'), el('i'), el('i'));
   const hint = el('div', { class: 'hint', hidden: true });
   const waiting = el('div', { class: 'hint wait', hidden: true });
   stage.append(hud, chain, hint, waiting);
 
   const demoWorld = () => {
-    const w = new VolleyWorld(2, [], 'normal', Math.floor(Math.random() * 1e6));
+    const w = new VolleyWorld(2, [], 'normal', Math.floor(Math.random() * 1e6), [0, 1, 2, 3]);
     return { w, b: w.players.map((p) => new VolleyBot(p.id, 'normal', p.id + 3, w)) };
   };
   let demo = demoWorld();
@@ -188,12 +202,12 @@ export const mount: Mount = (root, exit, join = null) => {
     people = two ? [0, f] : [0];
     const count = f * 2;
     const seed = Math.floor(Math.random() * 1e9);
-    world = new VolleyWorld(f, Array.from({ length: count }, (_, i) => people.includes(i)), skill, seed);
-    bots = world.players.map((p) => (people.includes(p.id) ? null : new VolleyBot(p.id, skill, seed + p.id * 7, world!)));
     const first = Number(who.value()[0]);
     const rest = [0, 1, 2, 3].filter((i) => i !== first);
-    // O rival do 1 contra 1 fica com a cor mais diferente da sua.
-    looks = f === 1 ? [first, first === 1 ? 0 : 1] : [first, ...rest];
+    // No 1 contra 1, o rival muda a cada partida.
+    looks = f === 1 ? [first, rest[seed % 3]] : [first, ...rest];
+    world = new VolleyWorld(f, Array.from({ length: count }, (_, i) => people.includes(i)), skill, seed, looks);
+    bots = world.players.map((p) => (people.includes(p.id) ? null : new VolleyBot(p.id, skill, seed + p.id * 7, world!)));
     me = 0;
     scene.setup(world, looks, two ? 'mesa' : 'atras');
     enter();
@@ -208,15 +222,16 @@ export const mount: Mount = (root, exit, join = null) => {
     const owner = Array.from({ length: f * 2 }, (_, slot) => s.seats[places.indexOf(slot)] ?? party.hostId);
     me = places[s.seats.indexOf(party.me)];
     people = [me];
-    world = new VolleyWorld(f, owner.map((_, slot) => places.includes(slot)), level, s.seed);
-    // O computador completa os times no aparelho de quem criou a mesa.
-    bots = owner.map((_, slot) => (party.isHost && !places.includes(slot) ? new VolleyBot(slot, level, s.seed + slot * 7, world!) : null));
     // Cada um com o atleta que escolheu; repetido fica com o próximo livre.
     looks = [];
     const free = [0, 1, 2, 3];
     const take = (wanted: number) => free.splice(Math.max(0, free.indexOf(wanted)), 1)[0];
     places.forEach((slot, i) => { looks[slot] = take(Number(s.picks[i])); });
     owner.forEach((_, slot) => { looks[slot] ??= take(-1); });
+    world = new VolleyWorld(f, owner.map((_, slot) => places.includes(slot)), level, s.seed, looks);
+    world.relief = true;
+    // O computador completa os times no aparelho de quem criou a mesa.
+    bots = owner.map((_, slot) => (party.isHost && !places.includes(slot) ? new VolleyBot(slot, level, s.seed + slot * 7, world!) : null));
     net = { game: new NetGame(volleyRules(world), owner, party.me, party.hostId), party, sent: 0, sleep: keepAwake() };
     scene.setup(world, looks, 'atras', me);
     enter();
@@ -244,6 +259,7 @@ export const mount: Mount = (root, exit, join = null) => {
       lobby.rest();
     }
     waiting.hidden = true;
+    signal.show(null);
     demo = demoWorld();
     scene.setup(demo.w, [0, 1, 2, 3], 'atras');
     hud.hidden = chain.hidden = hint.hidden = true;
@@ -306,6 +322,7 @@ export const mount: Mount = (root, exit, join = null) => {
         if (kind === 'manchete') SOUND.bump(e.grade === 'perfeito' ? 1 : 0.3);
         else if (kind === 'levantamento') SOUND.set();
         else if (kind === 'saque') SOUND.spike(0.3);
+        if (e.grade === 'perfeito') scene.burst(e.x, e.y, e.z, 2);
         if (!human(e.player)) break;
         if (e.grade === 'perfeito') SOUND.perfect(Math.min(3, e.chain));
         vibrate(e.grade === 'perfeito' ? 22 : 10);
@@ -323,7 +340,7 @@ export const mount: Mount = (root, exit, join = null) => {
         freeze = e.power ? 0.13 : e.grade === 'perfeito' ? 0.06 : 0.02;
         scene.shake(e.power ? 0.3 : e.grade === 'perfeito' ? 0.13 : 0.05);
         scene.punch(e.power ? 1 : 0.35);
-        if (e.power) { SOUND.cannon(); slow = 0.28; pop('Ataque forte!', '#ffb02e'); }
+        if (e.power) { SOUND.cannon(); slow = 0.28; scene.burst(w.ball.x, w.ball.y, w.ball.z, 3); pop('Ataque forte!', '#c77bff'); }
         if (human(e.player)) vibrate(e.power ? [30, 30, 70] : 28);
         break;
       case 'jump': {
@@ -450,6 +467,7 @@ export const mount: Mount = (root, exit, join = null) => {
       lobby.leave('Este celular ficou sem sinal e saiu da partida.');
       return finish();
     }
+    signal.show(game.latency);
     waiting.hidden = game.waiting === null || w.phase === 'fim';
     waiting.textContent = 'Esperando o outro celular…';
   }

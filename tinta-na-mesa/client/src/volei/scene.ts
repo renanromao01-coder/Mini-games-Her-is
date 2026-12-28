@@ -50,9 +50,9 @@ const sandTexture = () => canvasTexture(512, 512, (g) => {
  */
 const ballMaterial = () => new THREE.ShaderMaterial({
   alphaToCoverage: true,
-  uniforms: { spin: { value: new THREE.Matrix3() }, eye: { value: new THREE.Matrix3() }, hot: { value: 0 } },
+  uniforms: { spin: { value: new THREE.Matrix3() }, eye: { value: new THREE.Matrix3() }, hot: { value: 0 }, tint: { value: new THREE.Color() } },
   vertexShader: 'varying vec2 at; void main() { at = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform mat3 spin; uniform mat3 eye; uniform float hot; varying vec2 at;
+  fragmentShader: `uniform mat3 spin; uniform mat3 eye; uniform float hot; uniform vec3 tint; varying vec2 at;
     // 18 gomos: três faixas em cada face de um cubo inflado.
     vec4 panel(vec3 n) {
       vec3 a = abs(n);
@@ -83,7 +83,7 @@ const ballMaterial = () => new THREE.ShaderMaterial({
       c += vec3(1.0, 0.92, 0.78) * pow(max(0.0, dot(world, normalize(sun + eye[2]))), 38.0) * 0.28;
       // Contorno escuro suave: a bola não some contra o céu nem contra a areia.
       c *= 1.0 - smoothstep(0.80, 1.0, r) * 0.55;
-      c = mix(c, vec3(1.0, 0.34, 0.03), hot * (0.12 + 0.6 * smoothstep(0.6, 1.0, r)));
+      c = mix(c, tint, hot * (0.22 + 0.6 * smoothstep(0.55, 0.95, r)));
       gl_FragColor = vec4(c, cover);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -92,9 +92,9 @@ const ballMaterial = () => new THREE.ShaderMaterial({
 
 const glowTexture = () => canvasTexture(128, 128, (g) => {
   const s = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  s.addColorStop(0, 'rgba(255,190,90,1)');
-  s.addColorStop(0.4, 'rgba(255,120,20,.55)');
-  s.addColorStop(1, 'rgba(255,80,0,0)');
+  s.addColorStop(0, 'rgba(255,255,255,1)');
+  s.addColorStop(0.45, 'rgba(255,255,255,.5)');
+  s.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = s;
   g.fillRect(0, 0, 128, 128);
 });
@@ -186,7 +186,15 @@ const seaMaterial = (time: { value: number }) => new THREE.ShaderMaterial({
     }`,
 });
 
-const TRAIL = 16;
+const TRAIL = 26;
+const SPARKS = 90;
+/** Cor do golpe: borda e miolo do rastro. Fraco, bom, perfeito (dourado) e ataque forte (roxo). */
+const AURA = [
+  { edge: '#ffffff', core: '#ffffff', alpha: 0, wide: 0 },
+  { edge: '#ffffff', core: '#ffffff', alpha: 0.5, wide: 0.85 },
+  { edge: '#ffa800', core: '#fff45c', alpha: 1, wide: 1.6 },
+  { edge: '#7a12ff', core: '#f0c4ff', alpha: 1, wide: 1.6 },
+].map((a) => ({ ...a, edge: new THREE.Color(a.edge), core: new THREE.Color(a.core) }));
 const GRAINS = 160;
 
 export class VolleyScene {
@@ -213,6 +221,11 @@ export class VolleyScene {
   private readonly goalRing: THREE.Mesh;
   private readonly aims: THREE.Group[] = [];
   private readonly trail: THREE.Mesh;
+  private readonly sparks: THREE.Points;
+  private readonly glints: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; aura: number }[] = [];
+  private drip = 0;
+  private trailAura = 0;
+  private readonly mixed = new THREE.Color();
   private readonly trailAt: { x: number; y: number; z: number }[] = [];
   private readonly grains: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number }[] = [];
   private readonly sand: THREE.Points;
@@ -279,7 +292,7 @@ export class VolleyScene {
 
     this.ball = new THREE.Mesh(new THREE.CircleGeometry(1.12, 40), ballMaterial());
     this.ball.scale.setScalar(VOLEI.ballRadius * 1.25);
-    this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, depthWrite: false, fog: false, toneMapped: false }));
     const flat = (g: THREE.BufferGeometry, color: string, opacity: number) => {
       const m = new THREE.Mesh(g.rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false }));
       m.renderOrder = 2;
@@ -299,9 +312,9 @@ export class VolleyScene {
       this.aims.push(g);
     }
     const ribbon = new THREE.BufferGeometry();
-    ribbon.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL * 6), 3));
-    ribbon.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL * 8), 4));
-    ribbon.setIndex(Array.from({ length: TRAIL - 1 }, (_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]).flat());
+    ribbon.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL * 9), 3));
+    ribbon.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL * 12), 4));
+    ribbon.setIndex(Array.from({ length: TRAIL - 1 }, (_, i) => [0, 1].flatMap((c) => { const a = i * 3 + c; return [a, a + 1, a + 3, a + 1, a + 4, a + 3]; })).flat());
     this.trail = new THREE.Mesh(ribbon, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
     this.trail.frustumCulled = false;
     const points = new THREE.BufferGeometry();
@@ -309,7 +322,13 @@ export class VolleyScene {
     this.sand = new THREE.Points(points, new THREE.PointsMaterial({ color: '#e6c591', size: 0.075, transparent: true, opacity: 0.9, depthWrite: false }));
     this.sand.frustumCulled = false;
     for (let i = 0; i < GRAINS; i++) this.grains.push({ x: 0, y: -5, z: 0, vx: 0, vy: 0, vz: 0, life: 0 });
-    scene.add(this.ball, this.glow, this.shadow, this.spot, this.timing, this.goalRing, this.trail, this.sand, ...this.aims);
+    const lights = new THREE.BufferGeometry();
+    lights.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKS * 3), 3));
+    lights.setAttribute('color', new THREE.BufferAttribute(new Float32Array(SPARKS * 4), 4));
+    this.sparks = new THREE.Points(lights, new THREE.PointsMaterial({ size: 0.13, map: glowTexture(), vertexColors: true, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
+    this.sparks.frustumCulled = false;
+    for (let i = 0; i < SPARKS; i++) this.glints.push({ x: 0, y: -5, z: 0, vx: 0, vy: 0, vz: 0, life: 0, aura: 2 });
+    scene.add(this.sparks, this.ball, this.glow, this.shadow, this.spot, this.timing, this.goalRing, this.trail, this.sand, ...this.aims);
   }
 
   /** Mar, coqueiros e guarda-sóis: só o fundo, longe da quadra. */
@@ -490,6 +509,44 @@ export class VolleyScene {
     this.zoom = Math.max(this.zoom, amount);
   }
 
+  /** Faíscas na cor do golpe, no ponto em que a mão bate na bola. */
+  burst(x: number, y: number, z: number, aura: number) {
+    let n = aura === 3 ? 34 : 16;
+    for (const g of this.glints) {
+      if (g.life > 0) continue;
+      if (n-- <= 0) break;
+      const a = Math.random() * Math.PI * 2;
+      const up = rnd(-0.6, 1);
+      const v = rnd(1.2, aura === 3 ? 5 : 3.2);
+      Object.assign(g, { x, y: z, z: y, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: up * v, life: rnd(0.25, 0.55), aura });
+    }
+  }
+
+  /** Move as faíscas; bola dourada ou roxa ainda solta algumas pelo caminho. */
+  private stepSparks(dt: number, aura: number) {
+    this.drip += aura >= 2 ? dt * (aura === 3 ? 70 : 22) : -this.drip;
+    const at = this.sparks.geometry.attributes.position as THREE.BufferAttribute;
+    const color = this.sparks.geometry.attributes.color as THREE.BufferAttribute;
+    const from = this.ball.position;
+    this.glints.forEach((g, i) => {
+      if (g.life <= 0 && this.drip >= 1) {
+        this.drip--;
+        Object.assign(g, { x: from.x + rnd(-0.1, 0.1), y: from.y + rnd(-0.1, 0.1), z: from.z + rnd(-0.1, 0.1), vx: rnd(-0.4, 0.4), vy: rnd(-0.3, 0.5), vz: rnd(-0.4, 0.4), life: rnd(0.25, 0.5), aura });
+      }
+      g.life -= dt;
+      g.vy -= 3 * dt;
+      g.x += g.vx * dt;
+      g.y += g.vy * dt;
+      g.z += g.vz * dt;
+      const { core, edge } = AURA[g.aura];
+      const c = i % 3 ? edge : core;
+      at.setXYZ(i, g.x, g.life > 0 ? g.y : -5, g.z);
+      color.setXYZW(i, c.r, c.g, c.b, Math.min(1, Math.max(0, g.life) * 5));
+    });
+    this.drip = Math.min(this.drip, 3);
+    at.needsUpdate = color.needsUpdate = true;
+  }
+
   puff(x: number, y: number, n: number, force: number) {
     for (const g of this.grains) {
       if (g.life > 0) continue;
@@ -523,16 +580,20 @@ export class VolleyScene {
       this.spin.set(ball.vy, 0, -ball.vx).normalize();
       this.roll.rotateOnWorldAxis(this.spin, dt * time * Math.min(22, 3 + speed * 1.4));
     }
-    this.glow.visible = ball.power;
+    const aura = AURA[ball.aura] ?? AURA[0];
+    this.glow.visible = ball.aura >= 2 && !ball.inHand;
+    (this.glow.material as THREE.SpriteMaterial).color.copy(aura.edge);
+    (this.glow.material as THREE.SpriteMaterial).opacity = ball.power ? 0.85 : 0.8;
     this.glow.position.copy(this.ball.position);
-    this.glow.scale.setScalar(VOLEI.ballRadius * (5.2 + Math.sin(world.clock * 40) * 0.5));
+    this.glow.scale.setScalar(VOLEI.ballRadius * ((ball.power ? 6 : 5.4) + Math.sin(world.clock * 40) * 0.4));
     this.shadow.position.set(bx, 0.03, by);
     this.shadow.scale.setScalar(Math.max(0.55, 1.25 - bz * 0.13));
     this.shadow.visible = !ball.inHand;
     this.marks(world, plan, eyes);
     this.stepSand(dt * time);
+    this.stepSparks(dt * time, ball.inHand ? 0 : ball.aura);
     this.moveCamera(world, bx, by, bz, dt, me);
-    this.drawTrail(bx, by, bz, ball.hot, ball.power);
+    this.drawTrail(bx, by, bz, ball.aura >= 2 || ball.hot > 6 ? Math.max(1, ball.aura) : 0);
     this.ball.quaternion.copy(this.camera.quaternion);
     // O brilho fica atrás da bola: ela continua nítida e redonda no ataque.
     this.glow.position.sub(this.camera.position).multiplyScalar(1 + (VOLEI.ballRadius * 1.5) / this.ball.position.distanceTo(this.camera.position)).add(this.camera.position);
@@ -541,24 +602,27 @@ export class VolleyScene {
     uniforms.eye.value.setFromMatrix4(this.camera.matrixWorld);
     this.roll.updateMatrix();
     uniforms.spin.value.copy(this.m3.setFromMatrix4(this.roll.matrix)).transpose();
-    uniforms.hot.value = ball.power ? 0.7 : 0;
+    uniforms.hot.value += ((ball.power ? 0.85 : ball.aura === 2 ? 0.6 : 0) - uniforms.hot.value) * (1 - Math.exp(-dt * 20));
+    if (ball.aura >= 2) uniforms.tint.value.copy(aura.edge);
     this.timing.quaternion.copy(this.camera.quaternion);
     this.goalRing.quaternion.copy(this.camera.quaternion);
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** Fita que afina atrás da bola, sempre de frente para a câmera. */
-  private drawTrail(x: number, y: number, z: number, hot: number, power: boolean) {
+  /** Fita que afina atrás da bola, de frente para a câmera: miolo claro e bordas na cor do golpe. */
+  private drawTrail(x: number, y: number, z: number, aura: number) {
+    // Golpe novo, rastro novo: a cor antiga não se mistura.
+    if (aura !== this.trailAura) this.trailAt.length = Math.min(1, this.trailAt.length);
+    this.trailAura = aura;
     this.trailAt.unshift({ x, y: z, z: y });
     if (this.trailAt.length > TRAIL) this.trailAt.length = TRAIL;
-    const show = hot > 6 && this.trailAt.length > 2;
+    const show = aura > 0 && this.trailAt.length > 2;
     this.trail.visible = show;
-    if (hot <= 6) { this.trailAt.length = 1; return; }
     if (!show) return;
     const at = this.trail.geometry.attributes.position as THREE.BufferAttribute;
     const color = this.trail.geometry.attributes.color as THREE.BufferAttribute;
     const n = this.trailAt.length;
-    const [r, g, b, a] = power ? [1, 0.42, 0.06, 0.85] : [1, 0.97, 0.88, 0.42];
+    const { edge, core, alpha, wide } = AURA[aura];
     const eye = this.camera.position;
     for (let i = 0; i < TRAIL; i++) {
       const p = this.trailAt[Math.min(i, n - 1)];
@@ -566,11 +630,16 @@ export class VolleyScene {
       const o = this.trailAt[Math.max(0, Math.min(i - 1, n - 2))];
       this.v3.set(o.x - q.x, o.y - q.y, o.z - q.z).cross(this.look3.set(p.x - eye.x, p.y - eye.y, p.z - eye.z));
       const k = Math.max(0, 1 - i / (n - 1));
-      this.v3.normalize().multiplyScalar(VOLEI.ballRadius * (power ? 1.25 : 0.95) * k);
-      at.setXYZ(i * 2, p.x + this.v3.x, p.y + this.v3.y, p.z + this.v3.z);
-      at.setXYZ(i * 2 + 1, p.x - this.v3.x, p.y - this.v3.y, p.z - this.v3.z);
-      color.setXYZW(i * 2, r, g, b, a * k * k);
-      color.setXYZW(i * 2 + 1, r, g, b, a * k * k);
+      this.v3.normalize().multiplyScalar(VOLEI.ballRadius * wide * k ** 0.7);
+      at.setXYZ(i * 3, p.x + this.v3.x, p.y + this.v3.y, p.z + this.v3.z);
+      at.setXYZ(i * 3 + 1, p.x, p.y, p.z);
+      at.setXYZ(i * 3 + 2, p.x - this.v3.x, p.y - this.v3.y, p.z - this.v3.z);
+      const a = alpha * k;
+      color.setXYZW(i * 3, edge.r, edge.g, edge.b, a * 0.8);
+      // O miolo claro vai virando a cor da borda na ponta.
+      this.mixed.lerpColors(edge, core, Math.min(1, k * 1.4));
+      color.setXYZW(i * 3 + 1, this.mixed.r, this.mixed.g, this.mixed.b, a);
+      color.setXYZW(i * 3 + 2, edge.r, edge.g, edge.b, a * 0.8);
     }
     at.needsUpdate = color.needsUpdate = true;
   }

@@ -84,6 +84,11 @@ poucas poses por vez, começando pelas paradas; até elas saírem, ou se o apare
   e na defesa. Três toques perfeitos seguidos dão o ataque forte, que não pode ser bloqueado.
 - Gestos: tocar no anel (receber, levantar), segurar/arrastar/soltar (sacar, atacar; para baixo é largada),
   arrastar (correr), deslize rápido (mergulho; para a rede, devolve direto), tocar perto da rede (bloqueio).
+- Cor do golpe (`ball.aura`): branco no toque bom, dourado no perfeito, roxo no ataque forte. Vale para o rastro, a bola e as faíscas.
+- `shared/atletas.ts`: tamanho e habilidades de cada atleta. O corpo é um só; mudam a blusa e o boné (pedido do Renan).
+  `tests/atletas.test.ts` confere que nenhum vence demais no 1 contra 1.
+- Entre aparelhos, `world.relief` deixa a defesa de ataques mais lenta para compensar o atraso da rede, igual para todos.
+  `net/sinal.ts` mostra o atraso na partida. Falta medir em celulares de verdade.
 - Atletas provisórios até chegarem os modelos de `docs/personagem-3d.md`. `volei/formas.ts` descreve o corpo,
   `volei/corpo.ts` esculpe e `npm run atletas` grava `volei/corpos.json` (rodar ao mudar as formas).
   `volei/athlete.ts` anima com molas; os pés pisam num ponto da quadra e ficam presos ali, e o joelho sai deles.

@@ -14,3 +14,12 @@
 .stats dt { font-size: 14px; color: #b9bdc8; }
 .stats dd { margin: 0; font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .grade { animation: none; transform: translate(-50%, -110%); } }
+.chain i.on:last-child { background: #a24bff; box-shadow: 0 0 10px #8a1cff; }
+.skills { margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: #1a1e28; }
+.skills p { margin: 0 0 8px; font-size: 15px; }
+.skills dl { display: grid; gap: 5px; margin: 0; }
+.skills dl div { display: grid; grid-template-columns: 82px 1fr; align-items: center; }
+.skills dt { font-size: 14px; color: #b9bdc8; }
+.skills dd { display: flex; gap: 4px; margin: 0; }
+.skills i { flex: 1; height: 7px; border-radius: 4px; background: #333947; }
+.skills i.on { background: var(--c); }

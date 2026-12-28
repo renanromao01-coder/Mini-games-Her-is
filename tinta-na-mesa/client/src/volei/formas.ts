@@ -2,54 +2,42 @@ import * as THREE from 'three';
 import { BodyMesher, type Part, type Shape } from './corpo';
 
 /** Aparência e formas dos atletas. `scripts/atletas.ts` esculpe e grava em `corpos.json`; o jogo só carrega. */
-export interface Look {
-  name: string;
-  role: string;
-  number: string;
-  jersey: string;
-  trim: string;
-  shorts: string;
-  skin: string;
-  hair: string;
-  eyes: string;
-  style: 'curto' | 'coque' | 'faixa' | 'rabo';
-  female: boolean;
-  height: number;
-  build: number;
-  pads: string;
-  sleeves?: string;
-}
+export interface Look { name: string; role: string; number: string; jersey: string; trim: string }
 
-/** Os quatro atletas, nas mesmas descrições dos prompts de docs/personagem-3d.md. */
+/** Os quatro são o mesmo corpo; mudam a cor da blusa e do boné, o número e as habilidades (shared/atletas.ts). */
 export const LOOKS: Look[] = [
-  { name: 'Magenta', role: 'Atacante', number: '7', jersey: '#e0127c', trim: '#ffffff', shorts: '#2b2e36', skin: '#a5704b', hair: '#17120f', eyes: '#3a2416', style: 'curto', female: false, height: 1.04, build: 1.07, pads: '#15161a' },
-  { name: 'Ciano', role: 'Defensora', number: '3', jersey: '#0095c4', trim: '#ffffff', shorts: '#17191f', skin: '#6f4630', hair: '#130e0c', eyes: '#24140c', style: 'coque', female: true, height: 0.96, build: 0.95, pads: '#e6e6e2', sleeves: '#e6e6e2' },
-  { name: 'Amarelo', role: 'Levantador', number: '10', jersey: '#eebb12', trim: '#1d2c55', shorts: '#1d2c55', skin: '#d8a27c', hair: '#a97f3c', eyes: '#4a6a7c', style: 'faixa', female: false, height: 1, build: 0.96, pads: '#e6e6e2' },
-  { name: 'Verde', role: 'Bloqueadora', number: '12', jersey: '#3f8f10', trim: '#ffffff', shorts: '#17191f', skin: '#d5a17c', hair: '#1c1412', eyes: '#3f5a34', style: 'rabo', female: true, height: 1.02, build: 1, pads: '#15161a', sleeves: '#1b1c20' },
+  { name: 'Magenta', role: 'Ataque', number: '7', jersey: '#e0127c', trim: '#ffffff' },
+  { name: 'Ciano', role: 'Defesa', number: '3', jersey: '#0095c4', trim: '#ffffff' },
+  { name: 'Amarelo', role: 'Levantamento', number: '10', jersey: '#eebb12', trim: '#1d2c55' },
+  { name: 'Verde', role: 'Bloqueio', number: '12', jersey: '#3f8f10', trim: '#ffffff' },
 ];
+const SKIN = '#b98160';
+const HAIR = '#1d1511';
+const EYES = '#3a2416';
+const SHORTS = '#23262e';
+const PADS = '#15161a';
 
 export const HIP = 0.95;
 export const THIGH = 0.44;
 export const SHIN = 0.425;
 export const ANKLE = 0.085;
 /** Ossos, na ordem usada pelas formas. */
-export const B = { hip: 0, spine: 1, chest: 2, head: 3, armL: 4, foreL: 5, handL: 6, armR: 7, foreR: 8, handR: 9, legL: 10, shinL: 11, footL: 12, legR: 13, shinR: 14, footR: 15, tail: 16 };
+export const B = { hip: 0, spine: 1, chest: 2, head: 3, armL: 4, foreL: 5, handL: 6, armR: 7, foreR: 8, handR: 9, legL: 10, shinL: 11, footL: 12, legR: 13, shinR: 14, footR: 15 };
 /** Braços afastados e pernas abertas enquanto o corpo é esculpido, para as formas não grudarem. */
 export const SCULPT = { arm: 0.8, leg: 0.12 };
 
 const noise = (x: number, y: number, z: number) => Math.sin(x * 91 + y * 37) * Math.sin(y * 83 + z * 59) * Math.sin(z * 71 + x * 47);
 
-export function skeleton(look: Look) {
-  const bones = Array.from({ length: 17 }, () => new THREE.Bone());
+export function skeleton() {
+  const bones = Array.from({ length: 16 }, () => new THREE.Bone());
   const link = (child: number, parent: number, x: number, y: number, z: number) => {
     bones[parent].add(bones[child]);
     bones[child].position.set(x, y, z);
   };
-  const shoulder = look.female ? 0.158 : 0.186 * look.build;
+  const shoulder = 0.182;
   link(B.spine, B.hip, 0, 0.08, 0);
   link(B.chest, B.spine, 0, 0.17, 0);
   link(B.head, B.chest, 0, 0.268, 0.004);
-  link(B.tail, B.head, 0, 0.235, 0.09);
   for (const [s, arm, fore, hand, leg, shin, foot] of [[-1, B.armL, B.foreL, B.handL, B.legL, B.shinL, B.footL], [1, B.armR, B.foreR, B.handR, B.legR, B.shinR, B.footR]]) {
     link(arm, B.chest, s * shoulder, 0.2, 0.008);
     link(fore, arm, 0, -0.285, 0);
@@ -62,22 +50,19 @@ export function skeleton(look: Look) {
   return bones;
 }
 
-export type Kind = 'skin' | 'shirt' | 'cloth' | 'hair';
+export type Kind = 'skin' | 'shirt' | 'cap' | 'cloth' | 'hair';
 export interface Piece { kind: Kind; geometry: THREE.BufferGeometry }
 
 /** Esculpe o corpo uma vez por atleta. */
-export function sculpt(look: Look): Piece[] {
-  const bones = skeleton(look);
+export function sculpt(): Piece[] {
+  const bones = skeleton();
   for (const [s, arm, leg] of [[-1, B.armL, B.legL], [1, B.armR, B.legR]]) {
     bones[arm].rotation.z = s * SCULPT.arm;
     bones[leg].rotation.z = s * SCULPT.leg;
   }
   bones[B.hip].updateMatrixWorld(true);
   const mesher = new BodyMesher(bones);
-  const f = look.female;
-  const b = look.build;
-  const m = f ? 0.88 : b;
-  const skin = new THREE.Color(look.skin);
+  const skin = new THREE.Color(SKIN);
   const mix = (hex: string, k: number, base = skin) => base.clone().lerp(new THREE.Color(hex), k);
   const both = (make: (s: number, arm: number, fore: number, hand: number, leg: number, shin: number, foot: number) => Shape[]) => [
     ...make(-1, B.armL, B.foreL, B.handL, B.legL, B.shinL, B.footL), ...make(1, B.armR, B.foreR, B.handR, B.legR, B.shinR, B.footR)];
@@ -85,22 +70,22 @@ export function sculpt(look: Look): Piece[] {
   const body: Part = {
     grain: 0.012, blend: 0.03,
     shapes: [
-      { bone: B.chest, a: [0, 0.16, 0], r: [0.14 * m, 0.105, 0.082] },
-      { bone: B.chest, a: [-0.1 * m, 0.232, 0.012], b: [0, 0.3, 0.008], ra: f ? 0.027 : 0.036, rb: f ? 0.036 : 0.046 },
-      { bone: B.chest, a: [0.1 * m, 0.232, 0.012], b: [0, 0.3, 0.008], ra: f ? 0.027 : 0.036, rb: f ? 0.036 : 0.046 },
-      { bone: B.head, a: [0, -0.04, 0.008], b: [0, 0.1, 0.012], ra: f ? 0.047 : 0.058 * b, rb: f ? 0.045 : 0.054 * b },
+      { bone: B.chest, a: [0, 0.16, 0], r: [0.14, 0.105, 0.082] },
+      { bone: B.chest, a: [-0.1, 0.232, 0.012], b: [0, 0.3, 0.008], ra: 0.036, rb: 0.046 },
+      { bone: B.chest, a: [0.1, 0.232, 0.012], b: [0, 0.3, 0.008], ra: 0.036, rb: 0.046 },
+      { bone: B.head, a: [0, -0.04, 0.008], b: [0, 0.1, 0.012], ra: 0.058, rb: 0.054 },
       ...both((s, arm, fore, hand, leg, shin) => [
         // Deltoide, bíceps e tríceps
-        { bone: arm, a: [s * 0.004, -0.028, 0], r: [0.054 * m, 0.074, 0.056 * m] },
-        { bone: arm, a: [0, -0.02, 0], b: [0, -0.28, 0], ra: 0.042 * m, rb: 0.031 * m },
-        { bone: arm, a: [0, -0.15, -0.014], r: [0.034 * m, 0.082, 0.032 * m] },
-        { bone: arm, a: [0, -0.13, 0.016], r: [0.034 * m, 0.09, 0.03 * m] },
+        { bone: arm, a: [s * 0.004, -0.028, 0], r: [0.054, 0.074, 0.056] },
+        { bone: arm, a: [0, -0.02, 0], b: [0, -0.28, 0], ra: 0.042, rb: 0.031 },
+        { bone: arm, a: [0, -0.15, -0.014], r: [0.034, 0.082, 0.032] },
+        { bone: arm, a: [0, -0.13, 0.016], r: [0.034, 0.09, 0.03] },
         // Antebraço, mais largo perto do cotovelo
-        { bone: fore, a: [0, 0, 0], b: [0, -0.255, 0], ra: 0.032 * m, rb: 0.0225 * m, flat: [0.92, 1.08] },
-        { bone: fore, a: [s * 0.007, -0.068, -0.006], r: [0.033 * m, 0.082, 0.037 * m] },
-        { bone: hand, a: [0, 0, 0], r: [0.021 * m, 0.03, 0.026 * m] },
+        { bone: fore, a: [0, 0, 0], b: [0, -0.255, 0], ra: 0.032, rb: 0.0225, flat: [0.92, 1.08] },
+        { bone: fore, a: [s * 0.007, -0.068, -0.006], r: [0.033, 0.082, 0.037] },
+        { bone: hand, a: [0, 0, 0], r: [0.021, 0.03, 0.026] },
         // Coxa: quadríceps na frente, posterior atrás
-        { bone: leg, a: [0, 0, 0], b: [0, -THIGH, 0], ra: 0.076 * (f ? 1.04 : b), rb: 0.047 },
+        { bone: leg, a: [0, 0, 0], b: [0, -THIGH, 0], ra: 0.076, rb: 0.047 },
         { bone: leg, a: [s * 0.012, -0.19, -0.022], r: [0.062, 0.18, 0.056] },
         { bone: leg, a: [-s * 0.016, -0.35, -0.026], r: [0.03, 0.065, 0.028] },
         { bone: leg, a: [0, -0.2, 0.026], r: [0.054, 0.17, 0.045] },
@@ -128,7 +113,7 @@ export function sculpt(look: Look): Piece[] {
         fingers.push({ bone: hand, a: mid, b: [curl * 1.6, -0.088 - l * 1.18, z + fan * 0.07], ra: 0.0085, rb: 0.0072 });
       });
       return [
-        { bone: fore, a: [0, -0.235, 0], b: [0, -0.262, 0], ra: 0.0225 * m, rb: 0.021 * m, flat: [0.92, 1.1] },
+        { bone: fore, a: [0, -0.235, 0], b: [0, -0.262, 0], ra: 0.0225, rb: 0.021, flat: [0.92, 1.1] },
         { bone: hand, a: [0, -0.012, 0], b: [0, -0.07, 0], ra: 0.021, rb: 0.024, flat: [0.62, 1.55] },
         { bone: hand, a: [-s * 0.004, -0.03, -0.026], r: [0.015, 0.03, 0.016] },
         ...fingers,
@@ -145,15 +130,15 @@ export function sculpt(look: Look): Piece[] {
     shapes: [
       { bone: B.head, a: [0, 0.2, 0.012], r: [0.0735, 0.096, 0.094] },
       // Rosto: maçãs suaves, mandíbula e queixo
-      { bone: B.head, a: [0, 0.137, -0.022], r: [f ? 0.056 : 0.06, 0.066, 0.063] },
-      { bone: B.head, a: [0, 0.082, -0.054], r: [f ? 0.019 : 0.026, 0.017, 0.021] },
-      { bone: B.head, a: [-0.047, 0.106, 0.0], b: [0, 0.08, -0.045], ra: f ? 0.012 : 0.0165, rb: 0.015 },
-      { bone: B.head, a: [0.047, 0.106, 0.0], b: [0, 0.08, -0.045], ra: f ? 0.012 : 0.0165, rb: 0.015 },
-      { bone: B.head, a: [0, -0.02, 0.01], b: [0, 0.11, 0.016], ra: f ? 0.043 : 0.054 * b, rb: f ? 0.044 : 0.053 * b },
+      { bone: B.head, a: [0, 0.137, -0.022], r: [0.06, 0.066, 0.063] },
+      { bone: B.head, a: [0, 0.082, -0.054], r: [0.026, 0.017, 0.021] },
+      { bone: B.head, a: [-0.047, 0.106, 0.0], b: [0, 0.08, -0.045], ra: 0.0165, rb: 0.015 },
+      { bone: B.head, a: [0.047, 0.106, 0.0], b: [0, 0.08, -0.045], ra: 0.0165, rb: 0.015 },
+      { bone: B.head, a: [0, -0.02, 0.01], b: [0, 0.11, 0.016], ra: 0.054, rb: 0.053 },
       { bone: B.head, a: [-0.038, 0.142, -0.05], r: [0.022, 0.018, 0.018] },
       { bone: B.head, a: [0.038, 0.142, -0.05], r: [0.022, 0.018, 0.018] },
       // Testa e sobrancelha
-      { bone: B.head, a: [-0.034, 0.188, -0.0675], b: [0.034, 0.188, -0.0675], ra: f ? 0.0105 : 0.0135, rb: f ? 0.0105 : 0.0135 },
+      { bone: B.head, a: [-0.034, 0.188, -0.0675], b: [0.034, 0.188, -0.0675], ra: 0.0135, rb: 0.0135 },
       { bone: B.head, a: [0, 0.18, -0.078], b: [0, 0.143, -0.0925], ra: 0.0062, rb: 0.0092 },
       { bone: B.head, a: [-0.0095, 0.1375, -0.0855], r: [0.0075, 0.0068, 0.0085] },
       { bone: B.head, a: [0.0095, 0.1375, -0.0855], r: [0.0075, 0.0068, 0.0085] },
@@ -171,29 +156,24 @@ export function sculpt(look: Look): Piece[] {
         c.lerp(new THREE.Color('#b5503e'), near(0.042, 0.14, 0.034) * 0.14 + near(0, 0.14, 0.016) * 0.1);
         // Lábios
         const lip = Math.hypot(x / 0.023, (y - 0.1085) / 0.0085);
-        if (lip < 1) c.lerp(new THREE.Color(f ? '#93333a' : '#7d3a30'), Math.min(1, (1 - lip) * 3) * (f ? 0.62 : 0.42));
-        c.lerp(new THREE.Color('#2c1512'), near(EYE.x, EYE.y + 0.003, 0.02) * (f ? 0.5 : 0.3));
+        if (lip < 1) c.lerp(new THREE.Color('#7d3a30'), Math.min(1, (1 - lip) * 3) * 0.42);
+        c.lerp(new THREE.Color('#2c1512'), near(EYE.x, EYE.y + 0.003, 0.02) * 0.3);
       }
       // Linha da boca
       if (z < -0.06 && Math.abs(x) < 0.0185 && Math.abs(y - 0.1088) < 0.0017) c.multiplyScalar(0.45);
       // Barba por fazer
-      if (!f && y < 0.125 && y > 0.06 && z < 0.02) c.lerp(new THREE.Color(look.hair), 0.2 * Math.min(1, (0.125 - y) / 0.03));
+      if (y < 0.125 && y > 0.06 && z < 0.02) c.lerp(new THREE.Color(HAIR), 0.2 * Math.min(1, (0.125 - y) / 0.03));
       return c;
     },
   };
 
   /** Altura da linha do cabelo conforme a profundidade: testa alta, costeleta, nuca. */
-  const line = (z: number) => (z < -0.045 ? 0.232 : z < 0.0 ? 0.232 - ((z + 0.045) / 0.045) * 0.085 : z < 0.03 ? 0.147 - (z / 0.03) * 0.01 : 0.137 - Math.min(1, (z - 0.03) / 0.05) * (f ? 0.02 : 0.045));
-  const thick = look.style === 'curto' ? 0.007 : look.style === 'faixa' ? 0.012 : 0.0085;
+  const line = (z: number) => (z < -0.045 ? 0.232 : z < 0.0 ? 0.232 - ((z + 0.045) / 0.045) * 0.085 : z < 0.03 ? 0.147 - (z / 0.03) * 0.01 : 0.137 - Math.min(1, (z - 0.03) / 0.05) * 0.045);
+  const thick = 0.007;
   const hairShapes: Shape[] = [
     { bone: B.head, a: [0, 0.2 + thick * 0.4, 0.013], r: [0.0735 + thick, 0.096 + thick, 0.094 + thick] },
-    ...(look.style === 'faixa' ? [
-      { bone: B.head, a: [0.006, 0.283, -0.036] as [number, number, number], r: [0.066, 0.031, 0.072] as [number, number, number] },
-      { bone: B.head, a: [0, 0.27, 0.03] as [number, number, number], r: [0.074, 0.044, 0.08] as [number, number, number] },
-    ] : []),
-    ...(look.style === 'coque' ? [{ bone: B.head, a: [0, 0.292, 0.062] as [number, number, number], r: [0.046, 0.042, 0.044] as [number, number, number] }] : []),
   ];
-  const strand = look.style === 'curto' ? 0.0011 : 0.0024;
+  const strand = 0.0011;
   const hair: Part = {
     grain: 0.0058, blend: 0.014, shapes: hairShapes, trimBone: B.head,
     trim: ([x, y, z]) => {
@@ -201,71 +181,71 @@ export function sculpt(look: Look): Piece[] {
       const wave = Math.sin(a * 34 + y * 40) * strand + Math.sin(a * 15 - y * 60) * strand;
       return Math.max(line(z) - y + noise(x, y, z) * 0.003, -0.02 + wave * 4) * 0.8;
     },
-    color: ([x, y, z]) => mix('#ffffff', 0.045 + 0.05 * Math.sin(Math.atan2(x, z + 0.02) * 34 + y * 40), new THREE.Color(look.hair)),
+    color: ([x, y, z]) => mix('#ffffff', 0.045 + 0.05 * Math.sin(Math.atan2(x, z + 0.02) * 34 + y * 40), new THREE.Color(HAIR)),
   };
   const brows: Part = {
     grain: 0.003, blend: 0.005,
-    shapes: [-1, 1].map((s) => ({ bone: B.head, a: [s * 0.015, 0.1835, -0.0795], b: [s * 0.045, 0.1868, -0.0645], ra: f ? 0.0034 : 0.0046, rb: 0.0026 })),
-    color: () => new THREE.Color(look.hair).multiplyScalar(0.8),
+    shapes: [-1, 1].map((s) => ({ bone: B.head, a: [s * 0.015, 0.1835, -0.0795], b: [s * 0.045, 0.1868, -0.0645], ra: 0.0046, rb: 0.0026 })),
+    color: () => new THREE.Color(HAIR).multiplyScalar(0.8),
   };
-  const parts: { part: Part; kind: 'skin' | 'shirt' | 'cloth' | 'hair' }[] = [
+  const parts: { part: Part; kind: 'skin' | 'shirt' | 'cap' | 'cloth' | 'hair' }[] = [
     { part: body, kind: 'skin' }, { part: hands, kind: 'skin' }, { part: head, kind: 'skin' }, { part: hair, kind: 'hair' }, { part: brows, kind: 'hair' },
   ];
-  if (look.style === 'rabo') parts.push({
-    kind: 'hair',
+  // Boné: copa e aba; a cor vem do material, então o mesmo corpo serve para os quatro.
+  const white = () => new THREE.Color('#ffffff');
+  parts.push({
+    kind: 'cap',
     part: {
-      grain: 0.008, blend: 0.02,
+      grain: 0.0062, blend: 0.012, trimBone: B.head,
       shapes: [
-        { bone: B.tail, a: [0, 0, 0], b: [0, -0.02, 0.05], ra: 0.02, rb: 0.026 },
-        { bone: B.tail, a: [0, -0.02, 0.05], b: [0, -0.16, 0.085], ra: 0.028, rb: 0.031 },
-        { bone: B.tail, a: [0, -0.16, 0.085], b: [0, -0.34, 0.075], ra: 0.031, rb: 0.007 },
+        { bone: B.head, a: [0, 0.212, 0.012], r: [0.0865, 0.106, 0.1085] },
+        { bone: B.head, a: [0, 0.226, -0.118], r: [0.068, 0.0085, 0.066] },
+        { bone: B.head, a: [0, 0.317, 0.012], r: [0.009, 0.006, 0.009] },
       ],
-      color: ([x, y, z]) => mix('#ffffff', 0.04 + 0.05 * Math.sin(Math.atan2(x, z - 0.07) * 14 + y * 20), new THREE.Color(look.hair)),
+      trim: ([, y, z]) => (z < -0.04 ? 0.214 : 0.214 - Math.min(1, (z + 0.04) / 0.1) * 0.026) - y,
+      color: white,
     },
   });
 
-  // Camisa: justa no peito, com folga na cintura; regata para as mulheres e o atacante.
-  const tank = f || look.style === 'curto';
+  // Camisa: justa no peito, com folga na cintura.
   const shirt: Part = {
     grain: 0.0095, blend: 0.045,
     shapes: [
-      { bone: B.chest, a: [0, 0.13, 0.002], r: [0.163 * m, 0.135, 0.105] },
-      { bone: B.chest, a: [0, 0.235, 0.012], r: [(tank ? 0.128 : 0.15) * m, 0.05, 0.068] },
-      ...(f ? [-1, 1].map((s) => ({ bone: B.chest, a: [s * 0.056, 0.122, -0.058], r: [0.058, 0.056, 0.045] })) as Shape[]
-        : [-1, 1].map((s) => ({ bone: B.chest, a: [s * 0.062 * b, 0.155, -0.05], r: [0.082 * b, 0.066, 0.042] })) as Shape[]),
+      { bone: B.chest, a: [0, 0.13, 0.002], r: [0.163, 0.135, 0.105] },
+      { bone: B.chest, a: [0, 0.235, 0.012], r: [0.15, 0.05, 0.068] },
+      ...([-1, 1].map((s) => ({ bone: B.chest, a: [s * 0.062, 0.155, -0.05], r: [0.082, 0.066, 0.042] })) as Shape[]),
       // Costas largas
-      ...[-1, 1].map((s) => ({ bone: B.chest, a: [s * 0.085 * m, 0.1, 0.045], r: [0.068 * m, 0.12, 0.05] })) as Shape[],
-      { bone: B.spine, a: [0, 0.13, 0], r: [(f ? 0.122 : 0.145) * (f ? 1 : b), 0.13, 0.094] },
-      { bone: B.spine, a: [0, 0.03, 0.002], r: [(f ? 0.14 : 0.15) * (f ? 1 : b), 0.11, 0.102] },
-      { bone: B.hip, a: [0, 0.03, 0.004], r: [f ? 0.16 : 0.158 * b, 0.085, 0.112] },
-      ...(tank ? [] : both((s, arm) => [{ bone: arm, a: [s * 0.004, 0.0, 0], b: [s * 0.006, -0.17, 0], ra: 0.066 * m, rb: 0.063 * m }])),
+      ...[-1, 1].map((s) => ({ bone: B.chest, a: [s * 0.085, 0.1, 0.045], r: [0.068, 0.12, 0.05] })) as Shape[],
+      { bone: B.spine, a: [0, 0.13, 0], r: [0.145, 0.13, 0.094] },
+      { bone: B.spine, a: [0, 0.03, 0.002], r: [0.15, 0.11, 0.102] },
+      { bone: B.hip, a: [0, 0.03, 0.004], r: [0.158, 0.085, 0.112] },
+      ...both((s, arm) => [{ bone: arm, a: [s * 0.004, 0.0, 0], b: [s * 0.006, -0.17, 0], ra: 0.066, rb: 0.063 }]),
     ],
     color: () => new THREE.Color('#ffffff'),
     trimBone: B.chest,
-    // Decote e cavas
+    // Decote
     trim: (p) => {
-      const neck = (f ? 0.076 : 0.074) - Math.hypot(p[0], (p[1] - 0.305) * 0.95, (p[2] + 0.012) * 0.9);
-      const armhole = tank ? Math.abs(p[0]) - (0.148 * m + Math.max(0, 0.13 - p[1]) * 0.5) : -1;
-      return Math.max(neck, armhole);
+      const neck = 0.074 - Math.hypot(p[0], (p[1] - 0.305) * 0.95, (p[2] + 0.012) * 0.9);
+      return neck;
     },
   };
-  const hem = f ? -0.13 : -0.27;
+  const hem = -0.27;
   const shorts: Part = {
     grain: 0.0105, blend: 0.035,
     shapes: [
-      { bone: B.hip, a: [0, -0.02, 0.006], r: [f ? 0.162 : 0.16 * b, 0.11, 0.116] },
+      { bone: B.hip, a: [0, -0.02, 0.006], r: [0.16, 0.11, 0.116] },
       ...both((s, _a, _f, _h, leg) => [
-        { bone: leg, a: [0, 0.01, 0.002], b: [s * 0.004, hem, 0], ra: f ? 0.1 : 0.104, rb: f ? 0.093 : 0.104 },
+        { bone: leg, a: [0, 0.01, 0.002], b: [s * 0.004, hem, 0], ra: 0.104, rb: 0.104 },
         { bone: B.hip, a: [s * 0.06, -0.055, 0.062], r: [0.075, 0.078, 0.066] },
       ]),
     ],
-    color: ([x, y]) => new THREE.Color(look.shorts).multiplyScalar(1 + noise(x, y, 0) * 0.06),
+    color: ([x, y]) => new THREE.Color(SHORTS).multiplyScalar(1 + noise(x, y, 0) * 0.06),
   };
   const pads: Part = {
     grain: 0.009, blend: 0.015,
-    shapes: both((s, _a, fore, _h, leg, shin, foot) => [
-      { bone: leg, a: [0, -THIGH + 0.075, -0.004], b: [0, -THIGH, -0.004], ra: 0.058, rb: 0.056 },
-      { bone: shin, a: [0, 0, -0.006], b: [0, -0.075, -0.002], ra: 0.056, rb: 0.052 },
+    shapes: both((s, _a, _f, _h, leg, shin, foot) => [
+      { bone: leg, a: [0, -THIGH + 0.075, -0.004], b: [0, -THIGH, -0.004], ra: 0.063, rb: 0.061 },
+      { bone: shin, a: [0, 0, -0.006], b: [0, -0.075, -0.002], ra: 0.061, rb: 0.056 },
       { bone: shin, a: [0, 0.0, -0.032], r: [0.042, 0.062, 0.036] },
       { bone: shin, a: [0, -SHIN + 0.1, 0.005], b: [0, -SHIN + 0.02, 0.005], ra: 0.0385, rb: 0.04 },
       // Tênis: calcanhar, peito do pé e bico
@@ -273,31 +253,19 @@ export function sculpt(look: Look): Piece[] {
       { bone: foot, a: [0, -0.012, 0.01], b: [0, -0.04, -0.115], ra: 0.043, rb: 0.033, flat: [1.02, 1] },
       { bone: foot, a: [s * 0.004, -0.045, -0.135], r: [0.049, 0.031, 0.058] },
       { bone: foot, a: [0, -0.068, 0.036], b: [s * 0.004, -0.068, -0.14], ra: 0.044, rb: 0.049, flat: [1.02, 1] },
-      ...(look.sleeves ? [
-        { bone: fore, a: [0, -0.02, 0] as [number, number, number], b: [0, -0.215, 0] as [number, number, number], ra: 0.041 * m, rb: 0.03 * m },
-        { bone: fore, a: [s * 0.007, -0.075, -0.006] as [number, number, number], r: [0.041 * m, 0.085, 0.045 * m] as [number, number, number] },
-      ] : []),
+
     ]),
     color: ([, y, z], n, bone) => {
       if (bone === B.footL || bone === B.footR) {
         if (y < -0.062) return new THREE.Color(y < -0.076 ? '#2a2c33' : '#f3f2ee');
-        if (Math.abs(z + 0.05) < 0.022 && Math.abs(n[0]) > 0.45) return new THREE.Color(look.jersey);
+        if (Math.abs(z + 0.05) < 0.022 && Math.abs(n[0]) > 0.45) return new THREE.Color('#9a9ca3');
         return new THREE.Color(z < -0.02 && z > -0.1 && n[1] > 0.6 && Math.sin(z * 380) > 0.2 ? '#c9c9c6' : '#ecebe6');
       }
       if ((bone === B.shinL || bone === B.shinR) && y < -0.2) return new THREE.Color('#e9e8e4');
-      return new THREE.Color(bone === B.foreL || bone === B.foreR ? look.sleeves! : look.pads);
+      return new THREE.Color(PADS);
     },
   };
   parts.push({ part: shirt, kind: 'shirt' }, { part: shorts, kind: 'cloth' }, { part: pads, kind: 'cloth' });
-  if (look.style === 'faixa') parts.push({
-    kind: 'cloth',
-    part: {
-      grain: 0.0062, blend: 0.006,
-      shapes: [{ bone: B.head, a: [0, 0.212, 0.013], r: [0.0905, 0.1135, 0.111] }], trimBone: B.head,
-      trim: ([, y, z]) => Math.abs(y - 0.226 + (z - 0.013) * 0.16) - 0.0135,
-      color: () => new THREE.Color('#f0efeb'),
-    },
-  });
   // Olhos: globo, íris e pupila
   parts.push({
     kind: 'cloth',
@@ -306,18 +274,18 @@ export function sculpt(look: Look): Piece[] {
       shapes: [-1, 1].map((s) => ({ bone: B.head, a: [s * EYE.x, EYE.y, EYE.z], r: [0.0125, 0.0125, 0.0125] })),
       color: ([x, y]) => {
         const d = Math.hypot(Math.abs(x) - EYE.x + 0.0008, y - EYE.y);
-        return new THREE.Color(d < 0.0027 ? '#070605' : d < 0.0061 ? look.eyes : '#cfc8bf');
+        return new THREE.Color(d < 0.0027 ? '#070605' : d < 0.0061 ? EYES : '#cfc8bf');
       },
     },
   });
 
   const all = parts.map((p) => p.part);
   const made = parts.map(({ part, kind }) => {
-    const close = kind === 'shirt' || kind === 'cloth' ? [] : all.filter((q) => q !== part && (q === shirt || q === shorts));
+    const close = kind !== 'skin' ? [] : all.filter((q) => q !== part && (q === shirt || q === shorts));
     const g = mesher.build(part, part === body ? close : []);
     return { geometry: g, kind };
   });
-  return (['skin', 'shirt', 'cloth', 'hair'] as const).map((kind) => ({ kind, geometry: join(made.filter((x) => x.kind === kind).map((x) => x.geometry)) }));
+  return (['skin', 'shirt', 'cap', 'cloth', 'hair'] as const).map((kind) => ({ kind, geometry: join(made.filter((x) => x.kind === kind).map((x) => x.geometry)) }));
 }
 
 function join(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
