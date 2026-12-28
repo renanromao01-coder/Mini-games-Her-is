@@ -107,7 +107,7 @@ export const SOUND = {
   perfect: (step = 0) => [0, 4, 7].forEach((n, i) => tone('triangle', 660 * 2 ** ((n + step * 3) / 12), 660 * 2 ** ((n + step * 3) / 12), 0.2, 0.16, i * 0.045)),
   crowd: (power: number) => { noise(700, 1100, 1.4, 0.12 + power * 0.2, 0.6); noise(1500, 900, 1.1, 0.06 + power * 0.1, 0.8, 'bandpass', 0.12); },
   // Paintball
-  shot: () => { noise(1700, 320, 0.09, 0.38, 0.9); tone('square', 210, 80, 0.06, 0.16); },
+  shot: (volume = 1) => { noise(1700, 320, 0.09, 0.38 * volume, 0.9); tone('square', 210, 80, 0.06, 0.16 * volume); },
   splat: () => { noise(900, 180, 0.13, 0.32, 0.8, 'lowpass'); tone('sine', 260, 90, 0.09, 0.2); },
   hurt: () => { tone('sawtooth', 180, 60, 0.2, 0.35); noise(700, 200, 0.16, 0.45); },
   out: () => { tone('sawtooth', 330, 50, 0.55, 0.4); noise(1200, 100, 0.5, 0.5, 0.6, 'lowpass'); },

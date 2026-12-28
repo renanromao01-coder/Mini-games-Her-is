@@ -5,6 +5,12 @@ import type { Player, PlayerInput, World } from './world';
 
 type Point = { x: number; y: number };
 
+const LEVELS = {
+  facil: { error: 0.75, wait: 1.5, shots: 1 },
+  normal: { error: 0.45, wait: 1, shots: 2 },
+  dificil: { error: 0.2, wait: 0.55, shots: 3 },
+};
+
 /** Bot simples: se esconde, sai para um ponto com visão do alvo, atira algumas vezes e volta. */
 export class Bot {
   private readonly rng: Rng;
@@ -14,13 +20,15 @@ export class Bot {
   private timer = 0;
   private shotsLeft = 0;
 
-  constructor(private readonly id: number, seed: number) {
+  constructor(private readonly id: number, seed: number, private readonly level: keyof typeof LEVELS = 'normal') {
     this.rng = makeRng(seed);
   }
 
   think(world: World, dt = 1 / CONFIG.tickRate): PlayerInput {
     const me = world.players[this.id];
+    const level = LEVELS[this.level];
     const target = this.nearestEnemy(world, me);
+    if (target === me || me.dead > 0) return { mx: 0, my: 0, firing: false, tap: false };
     this.timer -= dt;
 
     if (this.phase === 'esconder' || this.phase === 'sair') {
@@ -34,10 +42,10 @@ export class Bot {
       this.goal = null;
       if (this.phase === 'esconder') {
         this.phase = 'esperar';
-        this.timer = 0.4 + this.rng() * 0.9;
+        this.timer = (0.4 + this.rng() * 0.9) * level.wait;
       } else {
         this.phase = 'atirar';
-        this.shotsLeft = 2 + Math.floor(this.rng() * 3);
+        this.shotsLeft = level.shots + Math.floor(this.rng() * 3);
         this.timer = 0.15;
       }
     }
@@ -49,7 +57,7 @@ export class Bot {
       } else {
         this.timer = 0.3 + this.rng() * 0.2;
         // A mira é a direção do movimento: um passinho na direção do alvo, com erro humano.
-        const a = Math.atan2(target.y - me.y, target.x - me.x) + (this.rng() - 0.5) * 0.5;
+        const a = Math.atan2(target.y - me.y, target.x - me.x) + (this.rng() - 0.5) * level.error;
         return { mx: Math.cos(a) * 0.1, my: Math.sin(a) * 0.1, firing: false, tap: true };
       }
     }
@@ -61,7 +69,7 @@ export class Bot {
     let min = Infinity;
     for (const p of world.players) {
       const d = Math.hypot(p.x - me.x, p.y - me.y);
-      if (p !== me && d < min) {
+      if (p !== me && p.dead === 0 && d < min) {
         min = d;
         best = p;
       }

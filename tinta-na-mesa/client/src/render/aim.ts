@@ -8,9 +8,11 @@ import type { Palette } from './palette';
 type Ctx = CanvasRenderingContext2D;
 
 /** Linha pontilhada até onde o tiro iria, já com a mira assistida. Só no aparelho de quem joga. */
-export function drawAimLine(ctx: Ctx, world: World, p: Player, x: number, y: number, pal: Palette): void {
-  const angle = world.assistedAngle(p);
-  const locked = Math.abs(angle - p.angle) > 1e-6;
+export function drawAimLine(ctx: Ctx, world: World, p: Player, x: number, y: number, pal: Palette, manual: boolean): void {
+  // Sem mira manual, um toque vai para o rival visível: a linha já aponta para ele.
+  const target = manual ? null : world.autoTarget(p);
+  const angle = target ? Math.atan2(target.y - y, target.x - x) : world.assistedAngle(p);
+  const locked = !!target || Math.abs(angle - p.angle) > 1e-6;
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
   let end = exitOf(world.arena.screens[p.id], x, y, dx, dy).dist;

@@ -13,6 +13,16 @@ export interface PlayerInput {
   firing: boolean;
   /** Tiro único pedido desde o último passo. */
   tap: boolean;
+  /** Mira separada do movimento (segundo dedo). */
+  ax?: number;
+  ay?: number;
+  /** Atira no rival visível mais próximo, sem precisar mirar. */
+  auto?: boolean;
+}
+
+export interface MatchRules {
+  /** Eliminações para vencer. */
+  goal: number;
 }
 
 export const IDLE: PlayerInput = { mx: 0, my: 0, firing: false, tap: false };
@@ -29,6 +39,14 @@ export interface Player {
   tapQueued: boolean;
   hitsGiven: number;
   hitsTaken: number;
+  hp: number;
+  /** Tempo até voltar; 0 é em jogo. */
+  dead: number;
+  /** Tempo sem levar dano. */
+  safe: number;
+  kills: number;
+  /** Tempo que ainda olha para onde atirou, mesmo andando para outro lado. */
+  aiming: number;
 }
 
 export interface Shot {
@@ -62,7 +80,10 @@ export interface Splat {
 export type WorldEvent =
   | { type: 'shot'; owner: number }
   | { type: 'splat'; splat: Splat }
-  | { type: 'hit'; target: number; by: number; seed: number };
+  | { type: 'hit'; target: number; by: number; seed: number }
+  | { type: 'out'; target: number; by: number; x: number; y: number; seed: number }
+  | { type: 'back'; player: number; x: number; y: number; seed: number }
+  | { type: 'end'; winner: number };
 
 const RAD = Math.PI / 180;
 
@@ -70,11 +91,13 @@ export class World {
   readonly obstacles: Obstacle[];
   readonly players: Player[];
   shots: Shot[] = [];
+  winner: number | null = null;
   private events: WorldEvent[] = [];
   private nextShot = 1;
   private readonly rng: Rng;
 
-  constructor(readonly arena: Arena, seed: number) {
+  /** Sem `rules`, os acertos só contam: é o simulador livre. */
+  constructor(readonly arena: Arena, seed: number, readonly rules?: MatchRules) {
     this.rng = makeRng(seed ^ 0x5bd1e995);
     this.obstacles = generateObstacles(arena, seed);
     const n = arena.screens.length;
@@ -89,6 +112,7 @@ export class World {
         id, ...p, prevX: p.x, prevY: p.y,
         angle: Math.atan2(mid.y - p.y, mid.x - p.x),
         cooldown: 0, tapQueued: false, hitsGiven: 0, hitsTaken: 0,
+        hp: CONFIG.match.hp, dead: 0, safe: 0, kills: 0, aiming: 0,
       };
     });
   }
@@ -104,10 +128,19 @@ export class World {
   private stepPlayer(p: Player, input: PlayerInput, dt: number) {
     p.prevX = p.x;
     p.prevY = p.y;
+    p.safe = Math.max(0, p.safe - dt);
+    p.aiming = Math.max(0, p.aiming - dt);
+    if (p.dead > 0) {
+      p.dead -= dt;
+      if (p.dead <= 0 && this.winner === null) this.comeBack(p);
+      else p.dead = Math.max(p.dead, 1e-6);
+      return;
+    }
+    if (this.winner !== null) return;
     const len = Math.hypot(input.mx, input.my);
     if (len > 0.001) {
       const speed = (CONFIG.player.speed * Math.min(1, len)) / len;
-      p.angle = Math.atan2(input.my, input.mx);
+      if (p.aiming === 0) p.angle = Math.atan2(input.my, input.mx);
       p.x += input.mx * speed * dt;
       p.y += input.my * speed * dt;
       const r = CONFIG.player.radius;
@@ -117,14 +150,64 @@ export class World {
       p.y = clamp(p.y, s.y + r, s.y + s.h - r);
     }
 
+    if (input.ax || input.ay) {
+      p.angle = Math.atan2(input.ay ?? 0, input.ax ?? 0);
+      p.aiming = 0.3;
+    }
+
     p.cooldown = Math.max(0, p.cooldown - dt);
     // Um toque dado durante o intervalo sai assim que puder, em vez de se perder.
     if (input.tap) p.tapQueued = true;
     if ((input.firing || p.tapQueued) && p.cooldown === 0) {
       p.tapQueued = false;
       p.cooldown = CONFIG.shot.cooldown;
+      const target = input.auto && !input.ax && !input.ay ? this.autoTarget(p) : null;
+      if (target) {
+        p.angle = Math.atan2(target.y - p.y, target.x - p.x);
+        p.aiming = 0.35;
+      }
       this.shoot(p);
     }
+  }
+
+  /** Rival em jogo mais próximo com linha de tiro livre. */
+  autoTarget(p: Player): Player | null {
+    let best: Player | null = null;
+    let min = Infinity;
+    for (const e of this.players) {
+      if (e === p || e.dead > 0) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d < min && this.hasLineOfSight(p, e)) [min, best] = [d, e];
+    }
+    return best;
+  }
+
+  /** Volta num ponto livre da própria tela, de preferência fora da mira dos outros. */
+  private comeBack(p: Player) {
+    const s = this.arena.screens[p.id];
+    const r = CONFIG.player.radius + 1;
+    let spot = spawnPoint(s);
+    for (let i = 0; i < 30; i++) {
+      const at = { x: s.x + r + this.rng() * (s.w - 2 * r), y: s.y + r + this.rng() * (s.h - 2 * r) };
+      if (this.obstacles.some((o) => o.screen === p.id && rayObstacle(o, at.x, at.y, 1, 0, r) === 0)) continue;
+      spot = at;
+      if (!this.players.some((e) => e !== p && e.dead === 0 && this.hasLineOfSight(e, at))) break;
+    }
+    Object.assign(p, { ...spot, prevX: spot.x, prevY: spot.y, dead: 0, hp: CONFIG.match.hp, safe: CONFIG.match.safeSec, tapQueued: false });
+    this.events.push({ type: 'back', player: p.id, x: p.x, y: p.y, seed: this.newSeed() });
+  }
+
+  private damage(target: Player, by: number) {
+    if (!this.rules || this.winner !== null) return;
+    target.safe = CONFIG.match.mercy;
+    if (--target.hp > 0) return;
+    target.dead = CONFIG.match.respawnSec;
+    const killer = this.players[by];
+    killer.kills++;
+    this.events.push({ type: 'out', target: target.id, by, x: target.x, y: target.y, seed: this.newSeed() });
+    if (killer.kills < this.rules.goal) return;
+    this.winner = by;
+    this.events.push({ type: 'end', winner: by });
   }
 
   private shoot(p: Player) {
@@ -143,7 +226,7 @@ export class World {
     let best = (coneDeg / 2) * RAD;
     let fix = 0;
     for (const e of this.players) {
-      if (e === p) continue;
+      if (e === p || e.dead > 0) continue;
       const diff = angleDiff(p.angle, Math.atan2(e.y - p.y, e.x - p.x));
       if (Math.abs(diff) <= best && this.hasLineOfSight(p, e)) {
         best = Math.abs(diff);
@@ -216,7 +299,7 @@ export class World {
       const { dist: obstacleDist, obstacle } = this.obstacleAhead(s.screen, s.x, s.y, s.dx, s.dy);
       // Só o dono da tela pode estar nela.
       const target = this.players[s.screen];
-      const targetDist = s.screen === s.owner ? Infinity : rayCircle(
+      const targetDist = s.screen === s.owner || target.dead > 0 ? Infinity : rayCircle(
         s.x, s.y, s.dx, s.dy, target.x, target.y, CONFIG.player.radius + CONFIG.shot.radius,
       );
 
@@ -224,9 +307,12 @@ export class World {
       if (hit <= Math.min(reach, exit.dist)) {
         move(hit);
         if (targetDist <= obstacleDist) {
-          target.hitsTaken++;
-          this.players[s.owner].hitsGiven++;
-          this.events.push({ type: 'hit', target: target.id, by: s.owner, seed: this.newSeed() });
+          if (target.safe === 0) {
+            target.hitsTaken++;
+            this.players[s.owner].hitsGiven++;
+            this.events.push({ type: 'hit', target: target.id, by: s.owner, seed: this.newSeed() });
+            this.damage(target, s.owner);
+          }
           this.splat(s, CONFIG.splat.radiusPlayer);
         } else {
           this.splat(s, CONFIG.splat.radiusImpact, obstacle!.id);

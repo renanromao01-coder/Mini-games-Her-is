@@ -48,6 +48,7 @@ export class Keyboard {
       my: on(map.down) - on(map.up),
       firing: this.held.has(map.fire),
       tap,
+      auto: true,
     };
   }
 }

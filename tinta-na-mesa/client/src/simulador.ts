@@ -2,12 +2,13 @@ import './simulador.css';
 import { Bot } from '../../shared/bot';
 import { CONFIG, type LightPreset, type QualityLevel } from '../../shared/config';
 import { buildArena, type Slot } from '../../shared/layout';
-import { World, type PlayerInput } from '../../shared/world';
+import { World, type PlayerInput, type WorldEvent } from '../../shared/world';
 import { Keyboard, KEYMAPS } from './input/keyboard';
 import { Palette } from './render/palette';
 import { QualityGovernor, TECHNIQUES, type Technique, type VisualSettings } from './render/quality';
 import { ScreenView } from './render/ScreenView';
-import type { Mount } from './ui/kit';
+import { SOUND, vibrate } from './ui/audio';
+import { backButton, choices, el, soundButton, type Mount } from './ui/kit';
 
 const HTML = `
   <header>
@@ -34,13 +35,13 @@ const HTML = `
   <main id="table"></main>
   <div id="hud" hidden>
     <p id="hud-score" aria-label="Acertos"></p>
-    <button id="menu" type="button">Mesa</button>
+    <button id="menu" type="button">Sair</button>
   </div>
-  <p id="tip" hidden>Arraste para andar. Toque para atirar.<br>Com outro dedo, atire andando.</p>
+  <p id="tip" hidden>Um dedo anda. O outro atira:<br>toque e ele mira sozinho, ou arraste para mirar.</p>
   <footer>
     <p id="score" aria-label="Acertos"></p>
     <p id="fps"></p>
-    <p>Em qualquer ponto da sua tela: arraste para andar, arraste pouco para só mirar, toque para atirar, segure para tiro contínuo.
+    <p>Em qualquer ponto da sua tela: arraste para andar, toque para atirar. O segundo dedo atira andando e, arrastado, mira.
       <span class="keys">Teclado: WASD e espaço no magenta, setas e Enter no ciano.</span></p>
   </footer>
 `;
@@ -84,6 +85,74 @@ export const mount: Mount = (root, exit) => {
   if (params.get('semente')) seedInput.value = params.get('semente')!;
   const without = (params.get('sem') ?? '').split(',');
 
+  // ---------- escolha da partida ----------
+  // Fica fora de #app porque os botões do simulador têm estilo próprio.
+  const overlay = el('div', { class: 'stage paintball-stage', hidden: true });
+  document.body.append(overlay);
+  const rival = choices({ label: 'Adversário', store: 'paintball.nivel', initial: ['facil'], options: [{ id: 'facil', name: 'Fácil' }, { id: 'normal', name: 'Normal' }, { id: 'dificil', name: 'Difícil' }] });
+  const goal = choices({ label: 'Partida', store: 'paintball.meta', initial: ['5'], options: [{ id: '5', name: 'Até 5' }, { id: '10', name: 'Até 10' }, { id: '0', name: 'Treino livre' }] });
+  const light = choices({ label: 'Luz', store: 'paintball.luz', initial: ['fimDeTarde'], options: Object.entries(CONFIG.visual.light.presets).map(([id, p]) => ({ id, name: p.name })) });
+  const setup = el('div', { class: 'panel' }, el('div', {},
+    el('div', { class: 'panel-head' }, backButton(() => exit()), el('h2', {}, 'Paintball'), soundButton()),
+    rival.node, goal.node, light.node,
+    el('ul', { class: 'howto' },
+      el('li', {}, el('b', {}, 'Andar: '), 'arraste um dedo em qualquer lugar da sua tela.'),
+      el('li', {}, el('b', {}, 'Atirar: '), 'toque com o outro dedo. Ele mira sozinho em quem está à vista; segure para rajada.'),
+      el('li', {}, el('b', {}, 'Mirar você mesmo: '), 'arraste o segundo dedo para onde quer atirar.'),
+      el('li', {}, el('b', {}, 'Esconder: '), 'caixotes e barreiras seguram os tiros. Três acertos eliminam.')),
+    el('button', { type: 'button', class: 'main-btn second', onclick: () => { SOUND.click(); playing = false; start(); } }, 'Ver a mesa inteira'),
+    el('button', { type: 'button', class: 'main-btn', onclick: () => begin() }, 'Jogar')));
+  let endTimer = 0;
+
+  function begin() {
+    SOUND.click();
+    playing = true;
+    visual.preset = presetSelect.value = light.value()[0] as LightPreset;
+    seedInput.value = String(Math.floor(Math.random() * 1e6));
+    start();
+    SOUND.whistle();
+    pop('Valendo!');
+  }
+
+  function pop(text: string, color = '#fff') {
+    document.querySelectorAll('body > .pop').forEach((p) => p.remove());
+    const p = el('div', { class: 'pop' }, text);
+    p.style.color = color;
+    setTimeout(() => p.remove(), 1100);
+    document.body.append(p);
+  }
+
+  function showPanel(panel: HTMLElement | null) {
+    overlay.replaceChildren(...(panel ? [panel] : []));
+    overlay.hidden = !panel;
+  }
+
+  function showEnd() {
+    const won = world.winner === 0;
+    if (won) SOUND.win(); else SOUND.lose();
+    const [me, other] = world.players;
+    showPanel(el('div', { class: 'panel end' }, el('div', {},
+      el('h2', {}, won ? 'Vitória!' : 'Derrota'),
+      el('p', {}, `Eliminações: ${me.kills} a ${other.kills}. Você acertou ${me.hitsGiven} ${me.hitsGiven === 1 ? 'tiro' : 'tiros'}.`),
+      el('div', { class: 'row' },
+        el('button', { type: 'button', class: 'main-btn', onclick: () => begin() }, 'Jogar de novo'),
+        el('button', { type: 'button', class: 'main-btn second', onclick: () => showPanel(setup) }, 'Trocar opções')))));
+  }
+
+  function onEvent(e: WorldEvent) {
+    if (!playing) return;
+    const { hud } = new Palette(visual);
+    if (e.type === 'shot') { if (e.owner === 0) { SOUND.shot(); vibrate(8); } else SOUND.shot(0.35); }
+    else if (e.type === 'splat') { const s = world.arena.screens[0]; if (e.splat.x > s.x && e.splat.x < s.x + s.w && e.splat.y > s.y && e.splat.y < s.y + s.h) SOUND.splat(); }
+    else if (e.type === 'hit') { if (e.target === 0) { SOUND.hurt(); vibrate(60); } else SOUND.puck(0.4); }
+    else if (e.type === 'out') {
+      SOUND.out();
+      vibrate(e.target === 0 ? [80, 40, 120] : 40);
+      pop(e.target === 0 ? 'Eliminado' : 'Eliminou!', hud[e.by]);
+    } else if (e.type === 'back' && e.player === 0) SOUND.ability();
+    else if (e.type === 'end') endTimer = 1.3;
+  }
+
   /** Jogar: a tela da pessoa ocupa o aparelho e a vizinha vira miniatura, no lugar em que estaria na mesa. */
   let playing = params.get('modo') === 'jogar'
     || (params.get('modo') !== 'mesa' && !params.has('mesa') && matchMedia('(pointer: coarse)').matches);
@@ -121,9 +190,12 @@ export const mount: Mount = (root, exit) => {
     $('hud').hidden = $('tip').hidden = !playing;
     playShape = shape();
     const slots = playing ? PLAY_LAYOUT[playShape] : LAYOUTS[Number(layoutSelect.value)].slots;
-    world = new World(buildArena(slots, Number(gapInput.value)), seed);
+    const target = playing ? Number(goal.value()[0]) : 0;
+    world = new World(buildArena(slots, Number(gapInput.value)), seed, target ? { goal: target } : undefined);
+    endTimer = 0;
+    showPanel(null);
     views = world.players.map((p) => new ScreenView(world, p.id, seed, visual));
-    bots = world.players.map((p) => new Bot(p.id, seed + p.id));
+    bots = world.players.map((p) => new Bot(p.id, seed + p.id, playing ? (rival.value()[0] as 'facil' | 'normal' | 'dificil') : 'normal'));
     syncPlayers();
     phones = views.map(() => Object.assign(document.createElement('div'), { className: 'phone' }));
     table.replaceChildren(...phones, ...views.map((v) => v.canvas));
@@ -204,7 +276,7 @@ export const mount: Mount = (root, exit) => {
       .map((p) => `<span><i style="background:${hud[p.id]}"></i>${p.hitsGiven} ${p.hitsGiven === 1 ? 'acerto' : 'acertos'}</span>`)
       .join('');
     $('hud-score').innerHTML = world.players
-      .map((p) => `<span><i style="background:${hud[p.id]}"></i>${p.hitsGiven}</span>`).join('');
+      .map((p) => `<span><i style="background:${hud[p.id]}"></i>${world.rules ? p.kills : p.hitsGiven}</span>`).join('');
   }
 
   function readInput(i: number, now: number): PlayerInput {
@@ -219,6 +291,9 @@ export const mount: Mount = (root, exit) => {
       my: moving ? keys.my : ball.my,
       firing: keys.firing || ball.firing,
       tap: keys.tap || ball.tap,
+      ax: ball.ax,
+      ay: ball.ay,
+      auto: ball.auto,
     };
   }
 
@@ -246,13 +321,20 @@ export const mount: Mount = (root, exit) => {
       $('fps').textContent = `${Math.round(fps)} fps, ${QUALITY_NAMES[visual.quality]}`;
     }
     pending += dt;
+    // Com o painel aberto a partida espera.
+    if (!overlay.hidden) pending = 0;
     while (pending >= step) {
       pending -= step;
       const events = world.step(world.players.map((_, i) => readInput(i, performance.now())));
-      for (const e of events) views.forEach((v) => v.onEvent(e));
-      if (events.some((e) => e.type === 'hit')) showScore();
+      for (const e of events) {
+        views.forEach((v) => v.onEvent(e));
+        onEvent(e);
+      }
+      if (events.some((e) => e.type === 'hit' || e.type === 'out')) showScore();
     }
     views.forEach((v) => v.render(pending / step, dt));
+    if (endTimer > 0 && (endTimer -= dt) <= 0) showEnd();
+    if (import.meta.env.DEV) Object.assign(window, { paintball: () => world });
     raf = requestAnimationFrame(frame);
   }
 
@@ -285,7 +367,6 @@ export const mount: Mount = (root, exit) => {
     governor.reset();
     qualitySelect.blur();
   });
-  // Estes três efeitos já existem no desenho, mas as regras que os disparam só chegam na etapa 2 do jogo.
   $('effects').addEventListener('click', () => {
     const current = world;
     (['eliminacao', 'renascimento', 'gota'] as const).forEach((type, i) => setTimeout(() => {
@@ -304,20 +385,17 @@ export const mount: Mount = (root, exit) => {
   resizing.observe(table);
   botBoxes.forEach((b) => b.addEventListener('change', syncPlayers));
   $('play').addEventListener('click', () => {
-    playing = true;
-    start();
+    showPanel(setup);
     // Nem todo navegador permite tela cheia; sem ela o jogo funciona igual.
     document.documentElement.requestFullscreen?.().catch(() => {});
   });
-  $('menu').addEventListener('click', () => {
-    playing = false;
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    start();
-  });
+  $('menu').addEventListener('click', () => showPanel(setup));
   table.addEventListener('pointerdown', () => setTimeout(() => { $('tip').hidden = true; }, 2500));
 
   $('exit').addEventListener('click', exit);
   start();
+  // Endereço com modo ou mesa abre direto; é o que os testes de tela usam.
+  if (playing && !params.has('modo')) showPanel(setup);
   raf = requestAnimationFrame(frame);
 
   return () => {
@@ -325,5 +403,7 @@ export const mount: Mount = (root, exit) => {
     resizing.disconnect();
     keyboard.dispose();
     document.body.classList.remove('playing');
+    overlay.remove();
+    document.querySelectorAll('body > .pop').forEach((p) => p.remove());
   };
 };

@@ -1,13 +1,14 @@
 # Tinta na Mesa
 
-Shooter de tinta para 2 a 4 celulares encostados na mesa, formando uma arena só.
+Jogos para celulares encostados na mesa, formando uma arena só: Vôlei, Discos e Paintball.
+Por enquanto tudo roda em um aparelho (contra o computador ou dividindo a tela); a ligação entre celulares é a etapa 3.
 Especificação completa: [`docs/especificacao.md`](docs/especificacao.md).
 
 ## Rodar
 
 ```bash
 npm install
-npm run dev      # abrir http://localhost:5173/simulador
+npm run dev      # abrir http://localhost:5173 (menu) ou /?jogo=volei|discos|paintball
 npm test
 npm run build    # confere os tipos e gera dist/
 ```
@@ -15,32 +16,15 @@ npm run build    # confere os tipos e gera dist/
 ## Etapas
 
 - [x] 1. Simulador local com 2 telas: bolinha de controle, travessia dos tiros, manchas, obstáculos, bots
-- [ ] 2. Até 4 telas, munição 20/50/100, três modos, território, anti-camping, resultado
+- [x] Menu, sons e vibração; modo de discos (2 ou 4 celulares); modo de vôlei (1x1 e 2x2); eliminação no paintball
+- [ ] 2. Até 4 telas, munição 20/50/100, os outros dois modos, território, anti-camping, resultado
 - [ ] 3. Servidor autoritativo, salas por código/QR, editor de layout, calibração, aviso de tiro
-- [ ] 4. PWA, sons, vibração, Wake Lock, desempenho
+- [ ] 4. PWA, Wake Lock, desempenho
 
 ## Ideias anotadas (não começar sem o Renan pedir)
 
-- **Modo de discos**, como no jogo de inspiração (air hockey entre celulares, descrito no começo de
-  `docs/especificacao.md`): o disco desliza de uma tela para a outra como se as molduras não existissem.
-  Pedidos do Renan: sem personagens; mais mecânica do que só bater quando o disco chega; habilidades à escolha.
-  Proposta do Claude, ainda sem aprovação:
-  - *Raquete:* força pelo impulso do dedo, curva ao bater de raspão, segurar o disco por até 1 s para mirar, e
-    rebatida perfeita (tempo certo) que devolve mais forte e enche a energia mais rápido.
-  - *Habilidades:* cada jogador escolhe 2 antes da partida; a energia enche jogando. Canhão, Curva, Disco duplo,
-    Fantasma (some por um instante depois da moldura), Muralha (protege o gol), Ímã (puxa o disco), Gelo (deixa a
-    raquete rival lenta).
-  - *Mesa:* o disco acelera a cada troca; de vez em quando aparece um alvo no meio que dá energia a quem acertar.
-- **Modo de vôlei**, com efeito 3D: a junção entre os aparelhos é a rede. Pode ser 1 contra 1 ou 2 contra 2,
-  sempre cada um no seu celular (decisão do Renan): no 2 contra 2 são 4 celulares, dois de cada lado da
-  rede. Demais regras ainda por definir com ele. Sugestão do Claude: mostrar a altura da bola
-  pelo tamanho dela e pela sombra no chão.
-  - Inspiração escolhida por ele: vôlei do Nintendo Switch Sports. Ideia central a aproveitar: acertar o tempo de
-    recepção, levantamento e ataque em sequência deixa o ataque mais forte.
-  - *A avaliar se vale a pena:* botão de trocar de lado no 2 contra 2, que inverte a posição do seu personagem
-    com a do aliado para alcançar uma bola do outro lado. Uso limitado; o Renan teme que cause confusão.
-    Opinião do Claude: testar só depois do vôlei básico; recarga por dupla, aviso visual forte nos dois
-    celulares, e cada um continua controlando o próprio personagem pelo próprio celular.
+- **Vôlei, trocar de lado no 2 contra 2:** botão que inverte a posição com o aliado. O Renan teme que confunda.
+  O mergulho já cobre a bola distante; reavaliar quando houver partida com 4 celulares.
 - **Celular que sai do lugar:** detectar pelo sensor de movimento, pausar para todos e reposicionar.
 - **Antes de seguir:** testar com 2 celulares reais (conforto, alinhamento, quanto escorregam).
 
@@ -51,13 +35,13 @@ npm run build    # confere os tipos e gera dist/
 - [x] 9 partículas, 10 feixes de luz, 11 velocidade, 12 correção de cor
 
 Cada técnica tem um bloco em `CONFIG.visual` e um liga/desliga no menu "Visual" do simulador. Para comparar
-sempre a mesma cena: `/simulador?mesa=5&semente=2026&luz=noite&sem=relevo,brilho` (`sem=tudo` mostra o original).
+sempre a mesma cena: `/?jogo=paintball&mesa=5&semente=2026&luz=noite&sem=relevo,brilho` (`sem=tudo` mostra o original).
 
 - `render/palette.ts`: luz e correção de cor entram nas cores uma vez, não por quadro. Toda cor da cena passa por ela.
 - Camadas de `ScreenView`: `floor` (piso e tinta) + `shade` (sombras, oclusão, feixes) = `base`; depois brilho
   molhado, personagens, `top` (obstáculos), partículas, tiros e HUD.
 - `softFill` (sombras borradas) usa a sombra do canvas porque `ctx.filter` não existe no Safari.
-- Eliminação, renascimento e gota bônus só têm o desenho (`ScreenView.onEffect`): as regras vêm na etapa 2 do jogo.
+- A gota bônus só tem o desenho (`ScreenView.onEffect`): a regra vem na etapa 2 do jogo.
 - As cores dos jogadores são conferidas para daltonismo em `tests/palette.test.ts`.
 
 ## Personagem 3D
@@ -66,16 +50,42 @@ sempre a mesma cena: `/simulador?mesa=5&semente=2026&luz=noite&sem=relevo,brilho
 de quadros, com a luz do ambiente escolhido, e fecha o WebGL. A geração é fatiada entre os quadros do jogo,
 poucas poses por vez, começando pelas paradas; até elas saírem, ou se o aparelho não tiver WebGL, vale o desenho 2D (`render/character.ts`).
 
-## Controles
+## Discos
+
+`shared/discos.ts` (regras e bot) e `client/src/discos/` (Canvas 2D).
+
+- 2 celulares (1 contra 1) ou 4 (duplas, ou cada um por si com 4 vidas). Jogadores pares embaixo, ímpares em cima.
+- Nove habilidades, duas por jogador, pagas com energia: canhão, fantasma, muralha, disco duplo, ímã, gelo,
+  ilusão (três discos falsos), parar (congela e dispara) e turbo.
+- Jogada longa ganha discos extras; gol com outro disco em jogo não para a partida. Itens na moldura dão energia,
+  velocidade ou mais um disco.
+- Velocidade: disco estica, rastro cresce, riscos de vento, zunido e batida de fundo que aceleram (`beat`, `discHum`).
+
+## Vôlei
+
+`shared/volei.ts` (regras e bot) e `client/src/volei/` (three.js ao vivo).
+
+- A rede fica em y = 0: cada celular é um pedaço da quadra. 1 contra 1 com os três toques do mesmo jogador, ou
+  2 contra 2 com cada um na sua metade e sem tocar duas vezes seguidas.
+- O jogador corre até a bola com ajuda (menor nas dificuldades altas); a habilidade está no tempo do toque, na mira
+  e na defesa. Três toques perfeitos seguidos dão o ataque forte, que não pode ser bloqueado.
+- Gestos: tocar no anel (receber, levantar), segurar/arrastar/soltar (sacar, atacar; para baixo é largada),
+  arrastar (correr), deslize rápido (mergulho; para a rede, devolve direto), tocar perto da rede (bloqueio).
+- Atletas provisórios em `volei/athlete.ts`, até chegarem os modelos de `docs/personagem-3d.md`.
+- Duas pessoas no mesmo aparelho usam a vista de cima, com a quadra inteira.
+
+## Controles do paintball
 
 - A tela inteira aceita o dedo: a bolinha nasce onde ele toca e o acompanha.
 - Arrastar anda; arrastar pouco só mira, e soltar atira; toque atira; segurar parado atira sem parar.
-- Um segundo dedo, em qualquer lugar, atira sem parar de andar.
+- Um segundo dedo, em qualquer lugar, atira sem parar de andar; arrastado, vira a mira (`ax`, `ay`).
+- Sem arrastar a mira, o tiro vai sozinho para o rival visível mais próximo (`auto`, `World.autoTarget`).
+- Eliminação: 3 de vida, volta em 2 s com 1 s protegido (`CONFIG.match`); sem `rules`, o `World` é treino livre.
 - A linha pontilhada mostra o tiro já com a mira assistida; fica na cor do jogador quando trava num alvo.
 - Um clarão na borda avisa por onde um tiro está para entrar.
 - Limites em `CONFIG.control`, gesto em `client/src/input/gesture.ts` (com testes).
 
-No celular o simulador abre em "Jogar nesta tela" (`?modo=jogar`; `?modo=mesa` mostra a mesa inteira).
+No celular o paintball abre na escolha da partida (`?modo=jogar`; `?modo=mesa` mostra a mesa inteira).
 
 ## Como funciona
 

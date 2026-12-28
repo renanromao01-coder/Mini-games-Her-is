@@ -26,6 +26,9 @@ export const CONFIG = {
     maxCorrectionDeg: 10,
   },
 
+  /** Modo Eliminação. `mercy` é o respiro depois de cada acerto, para ninguém cair de uma rajada só. */
+  match: { hp: 3, respawnSec: 2, safeSec: 1, mercy: 0.3 },
+
   splat: { radiusImpact: 6.5, radiusFloor: 8, radiusPlayer: 7 },
 
   obstacles: {

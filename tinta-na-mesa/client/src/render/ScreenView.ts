@@ -123,6 +123,11 @@ export class ScreenView {
       this.stains.push(makeStain(e.by, e.seed));
       if (this.stains.length > 16) this.stains.shift();
     }
+    if (e.type === 'out') {
+      this.onEffect('eliminacao', e.x, e.y, e.by, e.seed);
+      if (e.target === this.id) this.stains = [];
+    }
+    if (e.type === 'back') this.onEffect('renascimento', e.x, e.y, e.player, e.seed);
     if (e.type === 'splat' && this.sees(e.splat.x, e.splat.y, e.splat.radius * SPLAT_REACH)) {
       const shape = shapeSplat(e.splat, this.clock);
       if (this.visual.on.particulas) {
@@ -139,7 +144,7 @@ export class ScreenView {
     }
   }
 
-  /** Acontecimentos que a simulação ainda não tem (etapa 2 do jogo); hoje só o simulador chama. */
+  /** Explosão de tinta, volta ao jogo e gota bônus. */
   onEffect(type: 'eliminacao' | 'renascimento' | 'gota', x: number, y: number, color: number, seed: number) {
     if (!this.sees(x, y, 60)) return;
     if (this.visual.on.particulas) this.particles.burst(type, x, y, color, seed, this.clock);
@@ -228,7 +233,9 @@ export class ScreenView {
     const me = world.players[this.id];
 
     const moved = Math.hypot(me.x - me.prevX, me.y - me.prevY) * CONFIG.tickRate;
-    this.walk = moved > 1 ? this.walk + moved * dt * 0.42 : 0;
+    // Andando de costas para onde mira, o passo corre ao contrário.
+    const along = Math.cos(Math.atan2(me.y - me.prevY, me.x - me.prevX) - me.angle);
+    this.walk = moved > 1 ? this.walk + moved * dt * 0.42 * (along < -0.3 ? -1 : 1) : 0;
     this.facing += angleDiff(this.facing, me.angle) * (1 - Math.exp(-dt * 28));
     this.recoil = Math.max(0, this.recoil - dt * 9);
     this.flash = Math.max(0, this.flash - dt * 5);
@@ -240,6 +247,7 @@ export class ScreenView {
     if (on.feixes) this.beams.drawMotes(ctx, pal, this.clock, CONFIG.visual.quality[this.visual.quality].particles);
     // Sombra de todos: a de quem está na borda pode alcançar a tela vizinha.
     for (const p of world.players) {
+      if (p.dead) continue;
       const x = mix(p.prevX, p.x);
       const y = mix(p.prevY, p.y);
       const half = CHARACTER_SHADE / 2;
@@ -250,7 +258,7 @@ export class ScreenView {
 
     this.particles.drawDust(ctx, this.clock);
     for (const [i, a] of this.actors.entries()) {
-      if (!this.sees(a.x, a.y, 25)) continue;
+      if (world.players[i].dead || !this.sees(a.x, a.y, 25)) continue;
       drawGhosts(ctx, a.ghosts, pal.paints[i], this.clock);
       if (on.feixes) drawMuzzleFlash(ctx, a.x, a.y, a.flashAngle, pal.paints[i], pal, this.clock - a.flashAt);
     }
@@ -258,14 +266,18 @@ export class ScreenView {
 
     // Ainda dentro do personagem, o tiro passa por baixo dele; depois fica acima de tudo.
     for (const s of world.shots) if (s.travelled < 9) this.drawShot(s, mix(s.prevX, s.x), mix(s.prevY, s.y));
-    if (this.human) drawAimLine(ctx, world, me, mix(me.prevX, me.x), mix(me.prevY, me.y), pal);
+    if (this.human && !me.dead) drawAimLine(ctx, world, me, mix(me.prevX, me.x), mix(me.prevY, me.y), pal, this.gesture.aiming || !!(this.gesture.dx || this.gesture.dy));
     const mx = mix(me.prevX, me.x);
     const my = mix(me.prevY, me.y);
-    if (this.sheet) this.drawModel(mx, my);
+    // Protegido ao voltar: pisca.
+    ctx.globalAlpha = me.safe > CONFIG.match.mercy && Math.sin(this.clock * 26) > 0 ? 0.45 : 1;
+    if (me.dead) this.drawReturn(ctx, me.x, me.y, me.dead);
+    else if (this.sheet) this.drawModel(mx, my);
     else drawCharacter(ctx, {
       x: mx, y: my, angle: this.facing, color: this.id,
       walk: this.walk, recoil: this.recoil, flash: this.flash, stains: this.stains,
     }, pal, this.visual.on.brilho);
+    ctx.globalAlpha = 1;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.top.canvas, 0, 0);
@@ -274,7 +286,31 @@ export class ScreenView {
     this.particles.drawDrops(ctx, this.clock);
     for (const s of world.shots) if (s.travelled >= 9) this.drawShot(s, mix(s.prevX, s.x), mix(s.prevY, s.y));
     drawIncoming(ctx, world, this.id, pal);
+    if (world.rules && !me.dead) this.drawHealth(mx, my, me.hp);
     if (this.interactive) this.drawBall();
+  }
+
+  /** Vida em cima do personagem: três barras curtas. */
+  private drawHealth(x: number, y: number, hp: number) {
+    const { ctx, pal } = this;
+    const { hp: full } = CONFIG.match;
+    const w = 3.1;
+    const left = x - (full * (w + 0.6)) / 2;
+    for (let i = 0; i < full; i++) {
+      ctx.fillStyle = 'rgba(12,12,16,.75)';
+      ctx.fillRect(left + i * (w + 0.6) - 0.35, y - 13.4, w + 0.7, 2.1);
+      ctx.fillStyle = i < hp ? pal.hud[this.id] : 'rgba(255,255,255,.22)';
+      ctx.fillRect(left + i * (w + 0.6), y - 13, w, 1.3);
+    }
+  }
+
+  /** Contagem de volta, no lugar em que caiu. */
+  private drawReturn(ctx: CanvasRenderingContext2D, x: number, y: number, left: number) {
+    ctx.strokeStyle = this.pal.hud[this.id];
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(x, y, 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - left / CONFIG.match.respawnSec));
+    ctx.stroke();
   }
 
   /** Quadro 3D da direção e do passo atuais, com a tinta levada por cima. */
@@ -282,7 +318,7 @@ export class ScreenView {
     const { ctx, sprite, pal, facing } = this;
     const px = sprite.canvas.width;
     const size = sheetCellSize();
-    const [column, row] = sheetCell(facing, this.walk, this.walk > 0 && this.sheet!.walks);
+    const [column, row] = sheetCell(facing, this.walk, this.walk !== 0 && this.sheet!.walks);
     sprite.setTransform(1, 0, 0, 1, 0, 0);
     sprite.globalCompositeOperation = 'source-over';
     sprite.clearRect(0, 0, px, px);
@@ -503,12 +539,13 @@ export class ScreenView {
         g.down(e.clientX - box.left, e.clientY - box.top, now);
       } else if (trigger === null) {
         trigger = e.pointerId;
-        g.triggerDown(now);
+        g.triggerDown(now, e.clientX - box.left, e.clientY - box.top);
       } else return;
       c.setPointerCapture(e.pointerId);
     });
     c.addEventListener('pointermove', (e) => {
       if (e.pointerId === ball) g.move(e.clientX - box.left, e.clientY - box.top);
+      else if (e.pointerId === trigger) g.triggerMove(e.clientX - box.left, e.clientY - box.top);
     });
     const release = (e: PointerEvent, cancelled: boolean) => {
       if (e.pointerId === ball) {
@@ -540,6 +577,19 @@ export class ScreenView {
     ctx.arc(b.x, b.y, b.r * 1.15, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    if (g.aiming) {
+      // Alavanca de mira do segundo dedo
+      ctx.beginPath();
+      ctx.arc(g.aimX, g.aimY, b.r * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(g.aimX + g.adx * 0.55, g.aimY + g.ady * 0.55, b.r * 0.4, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+    }
 
     const x = b.x + g.dx * k;
     const y = b.y + g.dy * k;

@@ -13,6 +13,7 @@ Feita em etapas, uma técnica por vez.
    propor antes e esperar a aprovação dele.
    Exceção pedida por ele em 28/12/2026: personagens 3D. O three.js só gera a folha de quadros ao abrir
    (`render/character3d.ts`); a partida continua em Canvas 2D.
+   O vôlei usa three.js ao vivo: ele pediu efeito 3D e deixou as decisões por conta do Claude em 28/12/2026.
 3. **Continuidade entre telas é o critério número um.** Textura do chão, direção da luz, sombras, manchas e
    partículas são calculadas em coordenadas GLOBAIS da arena, para alinharem perfeitamente ao cruzar a moldura
    entre celulares. Nada pode "reiniciar" em cada tela.
@@ -28,3 +29,10 @@ Feita em etapas, uma técnica por vez.
    realista: jogador de paintball em 3D, materiais foscos e gastos, sem contorno grosso de desenho animado.
 7. **Em cada etapa:** implementar só a técnica pedida, rodar o build, dizer o que abrir no simulador para
    comparar antes/depois na mesma cena (mesma semente de mapa) e aguardar o "próximo" dele antes de seguir.
+
+## Os três jogos
+
+- `client/index.html` + `main.ts` são o menu; cada jogo exporta `mount(root, sair)` e devolve como desmontar.
+- Regras em `shared/`, sem DOM e com semente: os aparelhos só mandam comandos, para o servidor usar o mesmo código depois.
+- Prioridade no vôlei é a jogabilidade. Discos: dinâmico, com sensação de velocidade e bons sons.
+- Sons são sintetizados em `ui/audio.ts`; sem arquivos.

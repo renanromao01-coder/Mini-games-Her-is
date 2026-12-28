@@ -7,7 +7,7 @@ describe('bolinha de controle', () => {
     g.down(0, 0, 0);
     g.move(6, 0);
     g.up(150);
-    expect(g.read(151)).toEqual({ mx: 0, my: 0, firing: false, tap: true });
+    expect(g.read(151)).toMatchObject({ mx: 0, my: 0, firing: false, tap: true });
     expect(g.read(152).tap).toBe(false);
   });
 
@@ -33,7 +33,7 @@ describe('bolinha de controle', () => {
     expect(slow.mx).toBeLessThan(fast.mx);
     expect(fast.mx).toBe(1);
     g.up(330);
-    expect(g.read(331)).toEqual({ mx: 0, my: 0, firing: false, tap: false });
+    expect(g.read(331)).toMatchObject({ mx: 0, my: 0, firing: false, tap: false });
   });
 
   it('arrastar pouco só mira, e soltar atira nessa direção', () => {
@@ -64,5 +64,19 @@ describe('bolinha de controle', () => {
     g.move(300, 0);
     g.move(200, 0);
     expect(g.read(50).mx).toBeLessThan(0);
+  });
+
+  it('segundo dedo arrastado mira para um lado enquanto o primeiro anda para o outro', () => {
+    const g = new BallGesture();
+    g.down(100, 100, 0);
+    g.move(150, 100);
+    g.triggerDown(50, 300, 300);
+    expect(g.read(60)).toMatchObject({ auto: true, tap: true });
+    g.triggerMove(300, 260);
+    const input = g.read(80);
+    expect(input).toMatchObject({ ax: 0, ay: -1, firing: true });
+    expect(input.mx).toBeGreaterThan(0.9);
+    g.triggerUp();
+    expect(g.read(100)).toMatchObject({ firing: false });
   });
 });
