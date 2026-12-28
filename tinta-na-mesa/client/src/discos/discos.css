@@ -1,0 +1,13 @@
+.disc-score { display: flex; align-items: baseline; gap: 12px; padding: 0 16px; border-radius: 14px; background: #0b0d12a6; font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 46px; }
+.disc-score i { font-style: normal; font-size: 16px; color: #9aa0ae; }
+.deck { position: absolute; z-index: 2; left: 0; right: 0; bottom: max(6px, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+.deck.p1 { bottom: auto; top: 62px; transform: rotate(180deg); }
+.power { --k: 0; position: relative; display: flex; align-items: center; gap: 7px; height: 56px; padding: 0 14px 0 10px; overflow: hidden; border: 1.5px solid #ffffff30; border-radius: 16px; background: #161a24; color: #aeb4c2; pointer-events: auto; touch-action: none; }
+.power::before { content: ''; position: absolute; inset: 0; background: var(--c); opacity: .32; transform-origin: left; transform: scaleX(var(--k)); }
+.power > * { position: relative; }
+.power svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.power small { max-width: 72px; font-size: 13px; font-weight: 600; line-height: 1.1; text-align: left; }
+.power.ready { color: #fff; border-color: var(--c); }
+.power.ready::before { opacity: .62; }
+.power.on { border-color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 18px var(--c); }
+.power:active { transform: scale(.94); }

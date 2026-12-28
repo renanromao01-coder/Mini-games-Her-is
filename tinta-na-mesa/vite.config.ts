@@ -11,7 +11,6 @@ export default defineConfig({
   build: {
     outDir: path('dist'),
     emptyOutDir: true,
-    rollupOptions: { input: [path('client/index.html'), path('client/simulador.html')] },
   },
   test: { root: path('.'), include: ['tests/**/*.test.ts'] },
 });
