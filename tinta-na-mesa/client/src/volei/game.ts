@@ -1,5 +1,9 @@
 import './volei.css';
-import { VOLEI, VOLLEY_IDLE, VolleyBot, VolleyWorld, type Format, type TouchKind, type VolleyEvent, type VolleyInput, type VolleyLevel } from '../../../shared/volei';
+import { VOLEI, VOLLEY_IDLE, VolleyBot, VolleyWorld, type Format, type TouchKind, type VolleyEvent, type VolleyInput, type VolleyLevel, type VolleySave } from '../../../shared/volei';
+import { NetGame } from '../../../shared/rede';
+import { volleyRules } from '../../../shared/volei-rede';
+import { Lobby } from '../net/lobby';
+import { keepAwake, type Party, type Start } from '../net/party';
 import { load, save, SOUND, vibrate } from '../ui/audio';
 import { backButton, choices, el, loop, soundButton, type Mount } from '../ui/kit';
 import { LOOKS } from './athlete';
@@ -70,7 +74,13 @@ const HINTS: Record<TouchKind, string> = {
 };
 const LEARN = 3;
 
-export const mount: Mount = (root, exit) => {
+type Teams = 'contra' | 'juntos';
+interface CourtOptions { format: Format; teams: Teams; level: VolleyLevel }
+/** Lugar na quadra de cada aparelho, na ordem em que entraram. Metade dos lugares é de cada lado. */
+const placesFor = (format: Format, teams: Teams, count: number) =>
+  (format === 1 ? [0, 1] : teams === 'juntos' && count <= 2 ? [0, 1] : [0, 2, 1, 3]).slice(0, count);
+
+export const mount: Mount = (root, exit, join = null) => {
   const stage = el('div', { class: 'stage volei-stage' });
   root.append(stage);
   const scene = new VolleyScene();
@@ -86,6 +96,10 @@ export const mount: Mount = (root, exit) => {
   let slow = 0;
   let pending = 0;
   let endTimer = 0;
+  /** Lugar de quem joga neste aparelho. */
+  let me = 0;
+  /** Partida entre aparelhos: cada um vê a quadra do próprio lado. */
+  let net: { game: NetGame<VolleySave, VolleyInput, VolleyEvent>; party: Party<CourtOptions, number>; sent: number; sleep: () => void } | null = null;
   const learned: Record<string, number> = JSON.parse(load('volei.aprendido') ?? '{}');
 
   // ---------- escolha ----------
@@ -97,16 +111,57 @@ export const mount: Mount = (root, exit) => {
   const who = choices({ label: 'Seu atleta', store: 'volei.atleta', initial: ['0'], options: LOOKS.map((l, i) => ({ id: String(i), name: l.name })) });
   who.node.classList.add('team');
   who.node.querySelectorAll<HTMLElement>('.opt').forEach((b, i) => b.style.setProperty('--c', LOOKS[i].jersey));
+  const where = choices({ label: 'Onde', store: 'volei.onde', initial: ['aqui'], options: [{ id: 'aqui', name: 'Neste celular' }, { id: 'varios', name: 'Vários celulares' }] });
+  const teams = choices({ label: 'Times', store: 'volei.times', initial: ['contra'], options: [{ id: 'contra', name: 'Um contra o outro' }, { id: 'juntos', name: 'Juntos contra o computador' }] });
+  const helpers = choices({ label: 'Nível', store: 'volei.nivel', initial: ['facil'], options: [{ id: 'facil', name: 'Fácil' }, { id: 'normal', name: 'Normal' }, { id: 'dificil', name: 'Difícil' }] });
+  const mine = el('div', {});
+  const formatSlot = el('div', {});
+  const hostNode = el('div', { class: 'host-options' }, formatSlot, teams.node, helpers.node);
+  const courtOptions = (n: number): CourtOptions => ({ format: n > 2 ? 2 : (Number(format.value()[0]) as Format), teams: teams.value()[0] as Teams, level: helpers.value()[0] as VolleyLevel });
+  const lobby = new Lobby<CourtOptions, number>({
+    game: 'volei', max: 4, hostNode, pickNode: mine,
+    pick: () => Number(who.value()[0]),
+    options: (n) => (n >= 2 ? courtOptions(n) : null),
+    why: () => 'Esperando mais um celular entrar…',
+    color: (seat) => ['#ffffff', '#ffd23c', '#7fd6ff', '#9be86b'][seat],
+    onMembers: () => syncHost(),
+    onStart: (party, s) => startNet(party, s),
+    onClosed: () => finish(),
+  }, join);
+  const syncHost = () => {
+    const n = lobby.party?.members().length ?? 1;
+    formatSlot.hidden = n > 2;
+    teams.node.hidden = n > 2 || format.value()[0] !== '2';
+  };
+  hostNode.addEventListener('click', () => { syncHost(); lobby.refresh(); });
+  mine.addEventListener('click', () => lobby.refresh());
+  const howto = el('ul', { class: 'howto' },
+    el('li', {}, el('b', {}, 'Receber e levantar: '), 'toque quando o anel fechar na bola.'),
+    el('li', {}, el('b', {}, 'Atacar: '), 'segure para saltar, arraste para mirar, solte no anel. Para baixo é largada.'),
+    el('li', {}, el('b', {}, 'Correr: '), 'arraste. Um deslize rápido até a bola é mergulho.'),
+    el('li', {}, el('b', {}, 'Bloquear: '), 'chegue perto da rede e toque na hora do ataque.'),
+    el('li', {}, el('b', {}, 'Ataque forte: '), 'acerte os três toques perfeitos.'));
+  const play = el('button', { type: 'button', class: 'main-btn', onclick: () => start() }, 'Jogar');
   const setup = el('div', { class: 'panel' }, el('div', {},
     el('div', { class: 'panel-head' }, backButton(exit), el('h2', {}, 'Vôlei'), soundButton()),
-    format.node, rival.node, who.node,
-    el('ul', { class: 'howto' },
-      el('li', {}, el('b', {}, 'Receber e levantar: '), 'toque quando o anel fechar na bola.'),
-      el('li', {}, el('b', {}, 'Atacar: '), 'segure para saltar, arraste para mirar, solte no anel. Para baixo é largada.'),
-      el('li', {}, el('b', {}, 'Correr: '), 'arraste. Um deslize rápido até a bola é mergulho.'),
-      el('li', {}, el('b', {}, 'Bloquear: '), 'chegue perto da rede e toque na hora do ataque.'),
-      el('li', {}, el('b', {}, 'Ataque forte: '), 'acerte os três toques perfeitos.')),
-    el('button', { type: 'button', class: 'main-btn', onclick: () => start() }, 'Jogar')));
+    where.node, format.node, rival.node, lobby.node, who.node, howto, play));
+  const syncWhere = () => {
+    const many = where.value()[0] === 'varios';
+    lobby.node.hidden = !many;
+    rival.node.hidden = play.hidden = many;
+    if (many) {
+      formatSlot.append(format.node);
+      mine.append(who.node);
+    } else {
+      rival.node.before(format.node);
+      howto.before(who.node);
+      if (lobby.party) lobby.leave();
+    }
+    syncHost();
+  };
+  where.node.addEventListener('click', syncWhere);
+  if (join) where.node.querySelectorAll('button')[1].click();
+  syncWhere();
   stage.append(setup);
 
   // ---------- partida ----------
@@ -114,7 +169,8 @@ export const mount: Mount = (root, exit) => {
   const hud = el('div', { class: 'hud', hidden: true }, backButton(() => finish()), score, soundButton());
   const chain = el('div', { class: 'chain', hidden: true }, el('i'), el('i'), el('i'));
   const hint = el('div', { class: 'hint', hidden: true });
-  stage.append(hud, chain, hint);
+  const waiting = el('div', { class: 'hint wait', hidden: true });
+  stage.append(hud, chain, hint, waiting);
 
   const demoWorld = () => {
     const w = new VolleyWorld(2, [], 'normal', Math.floor(Math.random() * 1e6));
@@ -138,7 +194,36 @@ export const mount: Mount = (root, exit) => {
     const rest = [0, 1, 2, 3].filter((i) => i !== first);
     // O rival do 1 contra 1 fica com a cor mais diferente da sua.
     looks = f === 1 ? [first, first === 1 ? 0 : 1] : [first, ...rest];
+    me = 0;
     scene.setup(world, looks, two ? 'mesa' : 'atras');
+    enter();
+  }
+
+  /** Partida entre aparelhos: `s` é igual em todos. */
+  function startNet(party: Party<CourtOptions, number>, s: Start<CourtOptions, number>) {
+    net?.sleep();
+    const f: Format = s.options.format === 2 ? 2 : 1;
+    const level = (['facil', 'normal', 'dificil'] as const).find((l) => l === s.options.level) ?? 'normal';
+    const places = placesFor(f, s.options.teams, s.seats.length);
+    const owner = Array.from({ length: f * 2 }, (_, slot) => s.seats[places.indexOf(slot)] ?? party.hostId);
+    me = places[s.seats.indexOf(party.me)];
+    people = [me];
+    world = new VolleyWorld(f, owner.map((_, slot) => places.includes(slot)), level, s.seed);
+    // O computador completa os times no aparelho de quem criou a mesa.
+    bots = owner.map((_, slot) => (party.isHost && !places.includes(slot) ? new VolleyBot(slot, level, s.seed + slot * 7, world!) : null));
+    // Cada um com o atleta que escolheu; repetido fica com o próximo livre.
+    looks = [];
+    const free = [0, 1, 2, 3];
+    const take = (wanted: number) => free.splice(Math.max(0, free.indexOf(wanted)), 1)[0];
+    places.forEach((slot, i) => { looks[slot] = take(Number(s.picks[i])); });
+    owner.forEach((_, slot) => { looks[slot] ??= take(-1); });
+    net = { game: new NetGame(volleyRules(world), owner, party.me, party.hostId), party, sent: 0, sleep: keepAwake() };
+    scene.setup(world, looks, 'atras', me);
+    enter();
+  }
+
+  function enter() {
+    const w = world!;
     stage.querySelector('.panel.end')?.remove();
     setup.hidden = true;
     hud.hidden = false;
@@ -148,11 +233,17 @@ export const mount: Mount = (root, exit) => {
     pads[1] = new Pad();
     showScore();
     SOUND.whistle();
-    pop(people.includes(world.server) ? 'Seu saque' : 'Valendo!');
+    pop(people.includes(w.server) ? 'Seu saque' : 'Valendo!');
   }
 
   function finish() {
     world = null;
+    if (net) {
+      net.sleep();
+      net = null;
+      lobby.rest();
+    }
+    waiting.hidden = true;
     demo = demoWorld();
     scene.setup(demo.w, [0, 1, 2, 3], 'atras');
     hud.hidden = chain.hidden = hint.hidden = true;
@@ -162,7 +253,9 @@ export const mount: Mount = (root, exit) => {
 
   const colorOf = (side: number) => LOOKS[looks[side * world!.format]].jersey;
   function showScore() {
-    score.replaceChildren(...[0, 1].map((s) => {
+    // O próprio time fica sempre à esquerda.
+    const own = world!.players[me].side;
+    score.replaceChildren(...[own, 1 - own].map((s) => {
       const b = el('b', { class: world!.side === s ? 'serving' : '' }, String(world!.score[s]));
       b.style.setProperty('--c', colorOf(s));
       return b;
@@ -189,17 +282,19 @@ export const mount: Mount = (root, exit) => {
 
   function showEnd(winner: number) {
     const w = world!;
-    const won = people.length > 1 ? `${LOOKS[looks[winner * w.format]].name} venceu` : winner === 0 ? 'Vitória!' : 'Derrota';
-    if (winner === 0 || people.length > 1) SOUND.win(); else SOUND.lose();
-    const s = w.players[0].stats;
+    const won = people.length > 1 ? `${LOOKS[looks[winner * w.format]].name} venceu` : winner === w.players[me].side ? 'Vitória!' : 'Derrota';
+    if (winner === w.players[me].side || people.length > 1) SOUND.win(); else SOUND.lose();
+    const s = w.players[me].stats;
+    const own = w.players[me].side;
     stage.append(el('div', { class: 'panel end' }, el('div', {},
       el('h2', {}, won),
-      el('p', {}, `Placar final: ${w.score[0]} a ${w.score[1]}.`),
+      el('p', {}, `Placar final: ${w.score[own]} a ${w.score[1 - own]}.`),
       el('dl', { class: 'stats' }, ...([['Pontos', s.points], ['Toques perfeitos', s.perfects], ['Defesas', s.digs], ['Bloqueios', s.blocks]] as const)
         .map(([name, n]) => el('div', {}, el('dt', {}, name), el('dd', {}, String(n))))),
       el('div', { class: 'row' },
-        el('button', { type: 'button', class: 'main-btn', onclick: () => start() }, 'Jogar de novo'),
-        el('button', { type: 'button', class: 'main-btn second', onclick: () => finish() }, 'Trocar opções')))));
+        net && !net.party.isHost ? el('p', {}, 'Esperando quem criou a mesa começar outra.')
+          : el('button', { type: 'button', class: 'main-btn', onclick: () => (net ? lobby.begin() : start()) }, 'Jogar de novo'),
+        el('button', { type: 'button', class: 'main-btn second', onclick: () => finish() }, net ? 'Voltar para a mesa' : 'Trocar opções')))));
   }
 
   const human = (id: number) => people.includes(id);
@@ -259,7 +354,7 @@ export const mount: Mount = (root, exit) => {
       case 'point': {
         SOUND.whistle();
         SOUND.crowd(Math.min(1, w.rally / 5));
-        const mine = people.length === 1 && e.side === 0;
+        const mine = people.length === 1 && e.side === w.players[me].side;
         if (mine) vibrate([40, 40, 40]);
         slow = 0.45;
         const words = { chao: 'Ponto!', fora: 'Fora!', rede: 'Na rede!', bloqueio: 'Ponto de bloqueio!', 'ponto-de-saque': 'Ponto de saque!' };
@@ -322,14 +417,68 @@ export const mount: Mount = (root, exit) => {
   }
 
   const step = 1 / VOLEI.tickRate;
+
+  /** Rede: comando daqui, mensagens dos outros e lugares de quem saiu. */
+  function stepNet(dt: number) {
+    const n = net!;
+    const w = world!;
+    const { game, party } = n;
+    party.receive((from, m) => game.receive(from, m));
+    pending += dt * game.rate;
+    while (pending >= step) {
+      pending -= step;
+      const i = pads[0].read();
+      // Do outro lado da rede, a tela está virada em relação à quadra.
+      const turn = w.players[me].side === 0 ? 1 : -1;
+      const inputs: Record<number, VolleyInput> = { [me]: { ...i, dx: i.dx * turn, dy: i.dy * turn } };
+      bots.forEach((b, slot) => { if (b) inputs[slot] = b.think(w); });
+      game.advance(inputs).forEach(onEvent);
+      if (!world) return;
+    }
+    game.ease(dt);
+    if (performance.now() - n.sent > 30) {
+      n.sent = performance.now();
+      party.send(game.message());
+    }
+    const quiet = game.owner.findIndex((o) => o !== party.me && party.silence(o) > 5);
+    if (party.isHost && quiet >= 0 && w.phase !== 'fim') {
+      game.takeOver(quiet);
+      bots[quiet] = new VolleyBot(quiet, 'normal', quiet + 1, w);
+      pop('Celular saiu');
+    }
+    if (game.lost) {
+      lobby.leave('Este celular ficou sem sinal e saiu da partida.');
+      return finish();
+    }
+    waiting.hidden = game.waiting === null || w.phase === 'fim';
+    waiting.textContent = 'Esperando o outro celular…';
+  }
+
+  /** Desenha com a correção da rede ainda deslizando. */
+  function withDrift(w: VolleyWorld, draw: () => void) {
+    const moved: { o: { x: number; y: number; z: number; prevX: number; prevY: number; prevZ: number }; v: number[] }[] = [];
+    const things = [['bola', w.ball] as const, ...w.players.map((p) => [`p${p.id}`, p] as const)];
+    for (const [id, o] of things) {
+      const d = net?.game.drift.get(id);
+      if (!d) continue;
+      moved.push({ o, v: [o.x, o.y, o.z, o.prevX, o.prevY, o.prevZ] });
+      o.x += d.x; o.y += d.y; o.z = Math.max(0, o.z + d.z);
+      o.prevX += d.x; o.prevY += d.y; o.prevZ = Math.max(0, o.prevZ + d.z);
+    }
+    draw();
+    for (const { o, v } of moved) [o.x, o.y, o.z, o.prevX, o.prevY, o.prevZ] = v;
+  }
+
   const stopLoop = loop((dt, raw) => {
+    if (net && world) stepNet(dt);
     const w = world ?? demo.w;
-    if (freeze > 0) freeze -= dt;
+    if (net) freeze = slow = 0;
+    else if (freeze > 0) freeze -= dt;
     else {
       slow = Math.max(0, slow - dt);
       pending += dt * (slow > 0 ? 0.4 : 1);
     }
-    while (pending >= step) {
+    while (!net && pending >= step) {
       pending -= step;
       if (!world) {
         w.step(demo.b.map((b) => b.think(w)));
@@ -344,14 +493,16 @@ export const mount: Mount = (root, exit) => {
     }
     if (world) showHint();
     scene.adapt(raw);
-    scene.render(world ?? demo.w, pending / step, freeze > 0 ? 0 : dt, 0, world ? people : []);
+    withDrift(world ?? demo.w, () => scene.render(world ?? demo.w, pending / step, freeze > 0 ? 0 : dt, world ? me : 0, world ? people : []));
     if (world && endTimer > 0 && (endTimer -= dt) <= 0) showEnd(world.winner!);
   });
   const resizing = new ResizeObserver(() => scene.resize(stage.clientWidth, stage.clientHeight));
   resizing.observe(stage);
-  if (import.meta.env.DEV) Object.assign(window, { volei: () => world });
+  if (import.meta.env.DEV) Object.assign(window, { volei: () => world, rede: () => net?.game });
 
   return () => {
+    net?.sleep();
+    lobby.dispose();
     stopLoop();
     resizing.disconnect();
     off.abort();

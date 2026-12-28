@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { VOLEI, attackDir, type Plan, type VolleyWorld } from '../../../shared/volei';
-import { AthleteModel, LOOKS } from './athlete';
+import { AthleteModel } from './athlete';
 
 /** x da quadra = x, comprimento da quadra = z, altura = y. */
 export type View = 'atras' | 'mesa';
@@ -32,10 +32,10 @@ const sandTexture = () => canvasTexture(512, 512, (g) => {
     }
   };
   for (let i = 0; i < 26; i++) blot(rnd(0, 512), rnd(0, 512), rnd(40, 110), Math.random() < 0.5 ? '#bf9762' : '#ecd0a2', 0.2);
-  for (let i = 0; i < 190; i++) {
+  for (let i = 0; i < 120; i++) {
     const x = rnd(0, 512), y = rnd(0, 512), r = rnd(7, 16);
-    blot(x, y, r, '#a37c4c', 0.3);
-    blot(x - 3, y - 4, r * 0.8, '#f3d9ab', 0.34);
+    blot(x, y, r, '#b08853', 0.22);
+    blot(x - 3, y - 4, r * 0.8, '#f3d9ab', 0.24);
   }
   for (let i = 0; i < 9000; i++) {
     g.globalAlpha = rnd(0.1, 0.4);
@@ -44,27 +44,59 @@ const sandTexture = () => canvasTexture(512, 512, (g) => {
   }
 });
 
-const ballTexture = () => canvasTexture(256, 128, (g) => {
-  g.fillStyle = '#f7f4ea';
-  g.fillRect(0, 0, 256, 128);
-  const colors = ['#ffc928', '#f7f4ea', '#1f66b8'];
-  for (let i = 0; i < 6; i++) {
-    g.fillStyle = colors[i % 3];
-    g.beginPath();
-    g.moveTo(i * 42.7, 0);
-    g.bezierCurveTo(i * 42.7 + 46, 40, i * 42.7 - 30, 90, i * 42.7 + 10, 128);
-    g.lineTo(i * 42.7 + 52, 128);
-    g.bezierCurveTo(i * 42.7 + 12, 90, i * 42.7 + 88, 40, i * 42.7 + 42.7, 0);
-    g.fill();
-  }
-  g.strokeStyle = '#0003';
-  g.lineWidth = 1.5;
-  for (let i = 0; i < 12; i++) {
-    g.beginPath();
-    g.moveTo(i * 21.3, 0);
-    g.bezierCurveTo(i * 21.3 + 46, 40, i * 21.3 - 30, 90, i * 21.3 + 10, 128);
-    g.stroke();
-  }
+/**
+ * A bola é um disco sempre de frente para a câmera, com a esfera calculada dentro dele. Uma esfera comum
+ * estica perto das bordas da tela, por causa da lente; o disco paralelo à tela continua um círculo perfeito.
+ */
+const ballMaterial = () => new THREE.ShaderMaterial({
+  alphaToCoverage: true,
+  uniforms: { spin: { value: new THREE.Matrix3() }, eye: { value: new THREE.Matrix3() }, hot: { value: 0 } },
+  vertexShader: 'varying vec2 at; void main() { at = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform mat3 spin; uniform mat3 eye; uniform float hot; varying vec2 at;
+    // 18 gomos: três faixas em cada face de um cubo inflado.
+    vec4 panel(vec3 n) {
+      vec3 a = abs(n);
+      vec2 q; float face;
+      if (a.x >= a.y && a.x >= a.z) { q = vec2(n.y, n.z) / a.x; face = n.x > 0.0 ? 0.0 : 1.0; }
+      else if (a.y >= a.z) { q = vec2(n.z, n.x) / a.y; face = n.y > 0.0 ? 2.0 : 3.0; }
+      else { q = vec2(n.x, n.y) / a.z; face = n.z > 0.0 ? 4.0 : 5.0; }
+      float bend = q.y + 0.16 * sin(q.x * 1.57);
+      float strip = clamp(floor((bend + 1.0) * 1.5), 0.0, 2.0);
+      float inside = abs(fract((bend + 1.0) * 1.5) - 0.5) * 2.0;
+      float seam = max(smoothstep(0.86, 1.0, inside), smoothstep(0.95, 1.0, max(abs(q.x), abs(q.y))));
+      vec3 c = strip == 1.0 ? vec3(0.02, 0.13, 0.46) : vec3(1.0, 0.56, 0.02);
+      if (face > 1.5 && face < 3.5) c = strip == 1.0 ? vec3(1.0, 0.56, 0.02) : vec3(0.88, 0.87, 0.82);
+      return vec4(c, seam);
+    }
+    void main() {
+      float r = length(at);
+      float w = fwidth(r);
+      float cover = 1.0 - smoothstep(1.0 - w, 1.0 + w * 0.5, r);
+      if (cover <= 0.01) discard;
+      vec3 n = vec3(at, sqrt(max(0.0, 1.0 - r * r)));
+      vec3 world = eye * n;
+      vec4 p = panel(spin * world);
+      vec3 sun = normalize(vec3(-9.0, 13.0, 5.0));
+      float lit = max(0.0, dot(world, sun));
+      vec3 light = mix(vec3(0.50, 0.40, 0.30), vec3(0.62, 0.72, 0.80), world.y * 0.5 + 0.5) + vec3(1.0, 0.86, 0.66) * lit * 0.95;
+      vec3 c = p.rgb * (1.0 - p.a * 0.55) * light;
+      c += vec3(1.0, 0.92, 0.78) * pow(max(0.0, dot(world, normalize(sun + eye[2]))), 38.0) * 0.28;
+      // Contorno escuro suave: a bola não some contra o céu nem contra a areia.
+      c *= 1.0 - smoothstep(0.80, 1.0, r) * 0.55;
+      c = mix(c, vec3(1.0, 0.34, 0.03), hot * (0.12 + 0.6 * smoothstep(0.6, 1.0, r)));
+      gl_FragColor = vec4(c, cover);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+
+const glowTexture = () => canvasTexture(128, 128, (g) => {
+  const s = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  s.addColorStop(0, 'rgba(255,190,90,1)');
+  s.addColorStop(0.4, 'rgba(255,120,20,.55)');
+  s.addColorStop(1, 'rgba(255,80,0,0)');
+  g.fillStyle = s;
+  g.fillRect(0, 0, 128, 128);
 });
 
 /** Céu de fim de tarde numa cúpula: a cor depende da altura, então o horizonte bate com o mar. */
@@ -72,19 +104,89 @@ const skyDome = () => new THREE.Mesh(new THREE.SphereGeometry(140, 24, 32), new 
   side: THREE.BackSide, depthWrite: false, fog: false,
   vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `varying vec3 p;
+    float hash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 q) {
+      vec2 i = floor(q), f = fract(q);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    }
+    float cloud(vec2 q) { return noise(q) * 0.5 + noise(q * 2.1 + 3.0) * 0.28 + noise(q * 4.3 + 7.0) * 0.15 + noise(q * 8.7) * 0.07; }
     void main() {
       vec3 d = normalize(p);
       float h = max(d.y, 0.0);
-      vec3 c = mix(vec3(1.0, 0.83, 0.62), vec3(0.98, 0.72, 0.52), smoothstep(0.0, 0.06, h));
-      c = mix(c, vec3(0.55, 0.70, 0.78), smoothstep(0.04, 0.2, h));
-      c = mix(c, vec3(0.20, 0.42, 0.62), smoothstep(0.16, 0.6, h));
-      float sun = max(dot(d, normalize(vec3(-0.35, 0.07, -1.0))), 0.0);
-      c += vec3(1.0, 0.75, 0.4) * (pow(sun, 900.0) * 1.2 + pow(sun, 30.0) * 0.28);
+      vec3 c = mix(vec3(1.0, 0.80, 0.56), vec3(0.98, 0.68, 0.48), smoothstep(0.0, 0.07, h));
+      c = mix(c, vec3(0.52, 0.66, 0.75), smoothstep(0.05, 0.24, h));
+      c = mix(c, vec3(0.15, 0.34, 0.55), smoothstep(0.18, 0.7, h));
+      vec3 sunDir = normalize(vec3(-0.35, 0.10, -1.0));
+      float sun = max(dot(d, sunDir), 0.0);
+      // Nuvens compridas, acesas por baixo
+      vec2 q = d.xz / (h + 0.09);
+      float n = smoothstep(0.50, 0.78, cloud(q * vec2(0.55, 1.5) + 4.0)) * smoothstep(0.03, 0.16, h);
+      c = mix(c, mix(vec3(1.0, 0.70, 0.50), vec3(0.93, 0.90, 0.90), smoothstep(0.08, 0.5, h)) + pow(sun, 8.0) * 0.25, n * 0.72);
+      c += vec3(1.0, 0.72, 0.38) * (smoothstep(0.9992, 0.9996, sun) * 1.4 + pow(sun, 260.0) * 0.55 + pow(sun, 22.0) * 0.3);
+      // Morros ao longe, em duas camadas de névoa
+      float a = atan(d.x, -d.z);
+      float far = 0.030 + 0.050 * pow(noise(vec2(a * 3.1 + 2.0, 0.0)), 2.0) + 0.012 * noise(vec2(a * 14.0, 3.0));
+      far += 0.075 * exp(-pow((a - 0.42) * 7.5, 2.0)) + 0.045 * exp(-pow((a - 0.60) * 6.0, 2.0));
+      float close = 0.012 + 0.042 * pow(noise(vec2(a * 4.7 + 9.0, 5.0)), 2.0) * smoothstep(0.05, 0.5, abs(a));
+      c = mix(c, vec3(0.62, 0.50, 0.50), (1.0 - smoothstep(far - 0.001, far + 0.001, d.y)) * 0.62);
+      c = mix(c, vec3(0.30, 0.30, 0.34), (1.0 - smoothstep(close - 0.001, close + 0.001, d.y)) * 0.72);
       gl_FragColor = vec4(c, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }`,
 }));
 
-const TRAIL = 22;
+/** Areia: a mesma textura em três tamanhos misturados, para a repetição não aparecer. */
+function sandMaterial(map: THREE.Texture) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 1, envMapIntensity: 0.4 });
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
+      vec3 fine = texture2D(map, vMapUv).rgb;
+      vec3 wide = texture2D(map, vMapUv.yx * 0.31 + 0.37).rgb;
+      vec3 huge = texture2D(map, vMapUv * 0.067 + 0.11).rgb;
+      vec3 mid = vec3(0.70, 0.48, 0.24);
+      diffuseColor.rgb *= clamp(mid + 0.05 + (fine - mid) * 0.6 + (wide - mid) * 0.42 + (huge - mid) * 0.3, 0.0, 1.0);`);
+  };
+  return m;
+}
+
+/** Mar: ondas que chegam à areia, brilho do sol e espuma. */
+const seaMaterial = (time: { value: number }) => new THREE.ShaderMaterial({
+  uniforms: { time },
+  transparent: true,
+  vertexShader: 'varying vec2 at; void main() { at = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform float time; varying vec2 at;
+    float hash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 q) {
+      vec2 i = floor(q), f = fract(q);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    }
+    void main() {
+      // 'sai' cresce da areia para o fundo.
+      float sai = at.y + 55.0;
+      float shore = 2.4 + sin(time * 0.55) * 1.0 + noise(vec2(at.x * 0.22, time * 0.12)) * 2.2;
+      float depth = sai - shore;
+      vec3 c = mix(vec3(0.16, 0.50, 0.50), vec3(0.03, 0.22, 0.34), smoothstep(0.0, 34.0, depth));
+      c = mix(c, vec3(0.62, 0.50, 0.42), smoothstep(40.0, 108.0, sai) * 0.55);
+      float wave = noise(vec2(at.x * 0.28, sai * 1.3 - time * 0.9)) + 0.5 * noise(vec2(at.x * 0.8 + time * 0.3, sai * 2.6 - time * 1.4));
+      c += (wave - 0.75) * 0.10;
+      // Caminho de luz do sol
+      float path = exp(-pow((at.x + sai * 0.33) / (5.0 + sai * 0.10), 2.0));
+      c += vec3(1.0, 0.68, 0.34) * path * smoothstep(0.86, 1.25, wave) * 0.85;
+      // Rolos de espuma vindo para a praia
+      float roll = fract(sai * 0.105 + time * 0.11 + noise(vec2(at.x * 0.09, 2.0)) * 0.7);
+      float crest = smoothstep(0.90, 0.985, roll) * smoothstep(30.0, 5.0, sai) * smoothstep(0.35, 0.65, noise(vec2(at.x * 0.5, floor(sai * 0.105 + time * 0.11) * 7.0)));
+      float edge = smoothstep(1.5, 0.0, abs(depth - 0.35)) * (0.55 + 0.45 * noise(vec2(at.x * 2.0, time)));
+      c = mix(c, vec3(1.0, 0.95, 0.87), clamp(crest * 0.8 + edge, 0.0, 1.0));
+      gl_FragColor = vec4(c, smoothstep(-0.3, 0.7, depth));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+
+const TRAIL = 16;
 const GRAINS = 160;
 
 export class VolleyScene {
@@ -92,19 +194,25 @@ export class VolleyScene {
   readonly canvas: HTMLCanvasElement;
   view: View = 'atras';
   private readonly scene = new THREE.Scene();
+  private readonly light: THREE.WebGLRenderTarget;
+  private readonly sky: THREE.WebGLCubeRenderTarget;
   private readonly eye = new THREE.PerspectiveCamera(50, 1, 0.5, 160);
   private readonly over = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 90);
   private readonly arena = new THREE.Group();
   private readonly models: AthleteModel[] = [];
-  private readonly ball: THREE.Mesh;
-  private readonly glow: THREE.Mesh;
+  private readonly ball: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly roll = new THREE.Object3D();
+  private readonly glow: THREE.Sprite;
+  /** Céu, mar e coqueiros: ficam sempre atrás do lado adversário. */
+  private readonly scenery = new THREE.Group();
+  private readonly sea: { value: number } = { value: 0 };
   private readonly shadow: THREE.Mesh;
   /** Lugar da queda, anel que fecha na hora do toque e alvo da mira. */
   private readonly spot: THREE.Mesh;
   private readonly timing: THREE.Mesh;
   private readonly goalRing: THREE.Mesh;
   private readonly aims: THREE.Group[] = [];
-  private readonly trail: THREE.InstancedMesh;
+  private readonly trail: THREE.Mesh;
   private readonly trailAt: { x: number; y: number; z: number }[] = [];
   private readonly grains: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number }[] = [];
   private readonly sand: THREE.Points;
@@ -120,8 +228,9 @@ export class VolleyScene {
   private h = 1;
   private ratio = Math.min(2, devicePixelRatio || 1);
   private slowFrames = 0;
-  private readonly m4 = new THREE.Matrix4();
+  private readonly m3 = new THREE.Matrix3();
   private readonly v3 = new THREE.Vector3();
+  private readonly look3 = new THREE.Vector3();
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -130,11 +239,26 @@ export class VolleyScene {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     const { scene } = this;
-    scene.add(skyDome());
-    scene.fog = new THREE.Fog('#f2d2a4', 34, 95);
+    scene.add(this.scenery);
+    // O céu é desenhado uma vez só e vira imagem de fundo: não gasta o celular durante o jogo.
+    const only = new THREE.Scene();
+    const dome = skyDome();
+    only.add(dome);
+    this.sky = new THREE.WebGLCubeRenderTarget(1024, { colorSpace: THREE.SRGBColorSpace });
+    new THREE.CubeCamera(0.1, 200, this.sky).update(this.renderer, only);
+    scene.background = this.sky.texture;
+    scene.fog = new THREE.Fog('#eec394', 38, 120);
+    // O próprio céu ilumina pele, roupa e metal.
+    const maker = new THREE.PMREMGenerator(this.renderer);
+    this.light = maker.fromScene(only, 0.03, 1, 200);
+    scene.environment = this.light.texture;
+    scene.environmentIntensity = 0.55;
+    maker.dispose();
+    dome.geometry.dispose();
+    dome.material.dispose();
 
-    scene.add(new THREE.HemisphereLight('#d5ecff', '#c99a62', 1.75));
-    const sun = new THREE.DirectionalLight('#ffe2b4', 3.1);
+    scene.add(new THREE.HemisphereLight('#cfe6ff', '#c08f58', 1.05));
+    const sun = new THREE.DirectionalLight('#ffdca6', 3.3);
     sun.position.set(-9, 13, 5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -145,17 +269,17 @@ export class VolleyScene {
 
     const sandMap = sandTexture();
     sandMap.wrapS = sandMap.wrapT = THREE.RepeatWrapping;
-    sandMap.repeat.set(21, 21);
+    sandMap.repeat.set(26, 26);
     sandMap.anisotropy = 4;
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), new THREE.MeshStandardMaterial({ map: sandMap, roughness: 1 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), sandMaterial(sandMap));
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor, this.arena);
     this.beach();
 
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(VOLEI.ballRadius * 1.25, 28, 20), new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.55 }));
-    this.ball.castShadow = true;
-    this.glow = new THREE.Mesh(new THREE.SphereGeometry(VOLEI.ballRadius * 2.1, 16, 12), new THREE.MeshBasicMaterial({ color: '#ff8a1e', transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.ball = new THREE.Mesh(new THREE.CircleGeometry(1.12, 40), ballMaterial());
+    this.ball.scale.setScalar(VOLEI.ballRadius * 1.25);
+    this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     const flat = (g: THREE.BufferGeometry, color: string, opacity: number) => {
       const m = new THREE.Mesh(g.rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false }));
       m.renderOrder = 2;
@@ -174,7 +298,11 @@ export class VolleyScene {
       g.visible = false;
       this.aims.push(g);
     }
-    this.trail = new THREE.InstancedMesh(new THREE.SphereGeometry(VOLEI.ballRadius * 1.15, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.28, depthWrite: false }), TRAIL);
+    const ribbon = new THREE.BufferGeometry();
+    ribbon.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL * 6), 3));
+    ribbon.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL * 8), 4));
+    ribbon.setIndex(Array.from({ length: TRAIL - 1 }, (_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]).flat());
+    this.trail = new THREE.Mesh(ribbon, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
     this.trail.frustumCulled = false;
     const points = new THREE.BufferGeometry();
     points.setAttribute('position', new THREE.BufferAttribute(new Float32Array(GRAINS * 3), 3));
@@ -187,13 +315,10 @@ export class VolleyScene {
   /** Mar, coqueiros e guarda-sóis: só o fundo, longe da quadra. */
   private beach() {
     const mat = (color: string, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness });
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(260, 90), new THREE.MeshStandardMaterial({ color: '#23809a', roughness: 0.35, metalness: 0.1 }));
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(280, 110), seaMaterial(this.sea));
     sea.rotation.x = -Math.PI / 2;
-    sea.position.set(0, 0.03, -68);
-    const foam = new THREE.Mesh(new THREE.PlaneGeometry(260, 0.8), new THREE.MeshBasicMaterial({ color: '#f7efe0' }));
-    foam.rotation.x = -Math.PI / 2;
-    foam.position.set(0, 0.04, -23);
-    this.scene.add(sea, foam);
+    sea.position.set(0, 0.05, -78);
+    this.scenery.add(sea);
     const bark = mat('#6d5138');
     const leaf = new THREE.MeshStandardMaterial({ color: '#3b6b34', roughness: 0.85, side: THREE.DoubleSide });
     const frond = new THREE.PlaneGeometry(0.6, 2.9, 1, 6);
@@ -223,15 +348,43 @@ export class VolleyScene {
       }
       palm.position.set(x, 0, z);
       palm.rotation.z = x > 0 ? 0.08 : -0.08;
-      this.scene.add(palm);
+      this.scenery.add(palm);
     }
     for (const [x, z, color] of [[-7.5, -13, '#c2452d'], [7.8, -13.5, '#e7e0cf'], [4, -18, '#2c6d86'], [-3, -17, '#d99a2b']] as const) {
       const top = new THREE.Mesh(new THREE.ConeGeometry(1.35, 0.6, 10), mat(color));
       top.position.set(x, 2.3, z);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 6), mat('#e8e4da'));
       pole.position.set(x, 1.15, z);
-      this.scene.add(top, pole);
+      // Cadeira de praia embaixo de cada guarda-sol
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 1.0), mat('#e9dfc8'));
+      seat.position.set(x + 0.7, 0.32, z + 0.2);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.8), mat(color));
+      back.position.set(x + 0.7, 0.6, z - 0.5);
+      back.rotation.x = -0.95;
+      this.scenery.add(top, pole, seat, back);
     }
+  }
+
+  /** Cadeira do juiz, ao lado do poste. */
+  private referee(x: number) {
+    const wood = new THREE.MeshStandardMaterial({ color: '#c9ccd1', roughness: 0.5, metalness: 0.4 });
+    const g = new THREE.Group();
+    const bar = (w: number, h: number, d: number, px: number, py: number, pz: number, rz = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wood);
+      m.position.set(px, py, pz);
+      m.rotation.z = rz;
+      m.castShadow = true;
+      g.add(m);
+    };
+    for (const z of [-0.3, 0.3]) {
+      bar(0.05, 1.75, 0.05, -0.22, 0.85, z, -0.12);
+      bar(0.05, 1.75, 0.05, 0.22, 0.85, z, 0.12);
+    }
+    for (const y of [0.4, 0.8, 1.2]) bar(0.06, 0.04, 0.6, -0.3 + y * 0.11, y, 0);
+    bar(0.52, 0.06, 0.66, 0, 1.7, 0);
+    bar(0.05, 0.6, 0.62, 0.25, 2, 0);
+    g.position.set(x, 0, 0);
+    this.arena.add(g);
   }
 
   private court(width: number) {
@@ -269,6 +422,7 @@ export class VolleyScene {
       band.castShadow = true;
       this.arena.add(band);
     }
+    this.referee(netW / 2 + 0.95);
     const pole = new THREE.MeshStandardMaterial({ color: '#d7d9dc', roughness: 0.4, metalness: 0.5 });
     const pad = new THREE.MeshStandardMaterial({ color: '#1f4f94', roughness: 0.85 });
     for (const s of [-1, 1]) {
@@ -284,15 +438,17 @@ export class VolleyScene {
   }
 
   /** Prepara quadra e atletas para uma partida nova. `looks` diz qual atleta é cada jogador. */
-  setup(world: VolleyWorld, looks: readonly number[], view: View) {
+  setup(world: VolleyWorld, looks: readonly number[], view: View, me = 0) {
     this.view = view;
+    // Quem joga do outro lado também vê o mar à frente.
+    this.scenery.rotation.y = this.scene.backgroundRotation.y = world.players[me].side === 0 ? 0 : Math.PI;
     this.court(world.width);
     for (const m of this.models.splice(0)) {
       this.scene.remove(m.root);
       m.dispose();
     }
     for (const p of world.players) {
-      const model = new AthleteModel(LOOKS[looks[p.id]]);
+      const model = new AthleteModel(looks[p.id]);
       this.models.push(model);
       this.scene.add(model.root);
     }
@@ -355,50 +511,68 @@ export class VolleyScene {
     world.players.forEach((p, i) => {
       const m = this.models[i];
       const mine = plan?.player === p.id;
-      m.prepare(mine && plan!.kind !== 'ataque' && plan!.kind !== 'saque' ? (plan!.kind as 'manchete' | 'levantamento') : null);
+      m.prepare(mine && plan!.kind !== 'saque' ? plan!.kind : null);
       const holding = ball.inHand && world.server === p.id;
-      m.update(p, mix, dt * time, world.clock, holding ? -1 : mine ? Math.max(0.001, world.timeLeft) : Infinity);
+      m.update(p, mix, dt * time, world.clock, holding ? -1 : mine ? Math.max(0.001, world.timeLeft) : Infinity, { x: bx, y: by, z: bz });
     });
 
+    this.sea.value += dt;
     this.ball.position.set(bx, bz, by);
     const speed = Math.hypot(ball.vx, ball.vy, ball.vz);
     if (!ball.inHand && speed > 0.1) {
       this.spin.set(ball.vy, 0, -ball.vx).normalize();
-      this.ball.rotateOnWorldAxis(this.spin, dt * time * Math.min(22, 3 + speed * 1.4));
+      this.roll.rotateOnWorldAxis(this.spin, dt * time * Math.min(22, 3 + speed * 1.4));
     }
     this.glow.visible = ball.power;
     this.glow.position.copy(this.ball.position);
-    this.glow.scale.setScalar(1 + Math.sin(world.clock * 40) * 0.12);
+    this.glow.scale.setScalar(VOLEI.ballRadius * (5.2 + Math.sin(world.clock * 40) * 0.5));
     this.shadow.position.set(bx, 0.03, by);
     this.shadow.scale.setScalar(Math.max(0.55, 1.25 - bz * 0.13));
     this.shadow.visible = !ball.inHand;
-    this.drawTrail(bx, by, bz, ball.hot, ball.power);
     this.marks(world, plan, eyes);
     this.stepSand(dt * time);
     this.moveCamera(world, bx, by, bz, dt, me);
+    this.drawTrail(bx, by, bz, ball.hot, ball.power);
+    this.ball.quaternion.copy(this.camera.quaternion);
+    // O brilho fica atrás da bola: ela continua nítida e redonda no ataque.
+    this.glow.position.sub(this.camera.position).multiplyScalar(1 + (VOLEI.ballRadius * 1.5) / this.ball.position.distanceTo(this.camera.position)).add(this.camera.position);
+    const { uniforms } = this.ball.material;
+    this.camera.updateMatrixWorld();
+    uniforms.eye.value.setFromMatrix4(this.camera.matrixWorld);
+    this.roll.updateMatrix();
+    uniforms.spin.value.copy(this.m3.setFromMatrix4(this.roll.matrix)).transpose();
+    uniforms.hot.value = ball.power ? 0.7 : 0;
     this.timing.quaternion.copy(this.camera.quaternion);
     this.goalRing.quaternion.copy(this.camera.quaternion);
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** Fita que afina atrás da bola, sempre de frente para a câmera. */
   private drawTrail(x: number, y: number, z: number, hot: number, power: boolean) {
-    this.trailAt.unshift({ x, y, z });
-    if (this.trailAt.length > TRAIL / 2 + 1) this.trailAt.length = TRAIL / 2 + 1;
-    const show = hot > 6;
+    this.trailAt.unshift({ x, y: z, z: y });
+    if (this.trailAt.length > TRAIL) this.trailAt.length = TRAIL;
+    const show = hot > 6 && this.trailAt.length > 2;
     this.trail.visible = show;
-    if (!show) { this.trailAt.length = 1; return; }
-    const mat = this.trail.material as THREE.MeshBasicMaterial;
-    mat.color.set(power ? '#ff7a18' : '#ffffff');
-    mat.opacity = power ? 0.5 : 0.24;
+    if (hot <= 6) { this.trailAt.length = 1; return; }
+    if (!show) return;
+    const at = this.trail.geometry.attributes.position as THREE.BufferAttribute;
+    const color = this.trail.geometry.attributes.color as THREE.BufferAttribute;
+    const n = this.trailAt.length;
+    const [r, g, b, a] = power ? [1, 0.42, 0.06, 0.85] : [1, 0.97, 0.88, 0.42];
+    const eye = this.camera.position;
     for (let i = 0; i < TRAIL; i++) {
-      // Meio passo entre quadros, para o rastro ficar contínuo em bola rápida.
-      const a = this.trailAt[Math.min(this.trailAt.length - 1, i >> 1)];
-      const b = this.trailAt[Math.min(this.trailAt.length - 1, (i + 1) >> 1)];
-      const s = Math.max(0, 1 - i / TRAIL) * (power ? 1.25 : 0.95);
-      this.m4.makeScale(s, s, s).setPosition((a.x + b.x) / 2, (a.z + b.z) / 2, (a.y + b.y) / 2);
-      this.trail.setMatrixAt(i, this.m4);
+      const p = this.trailAt[Math.min(i, n - 1)];
+      const q = this.trailAt[Math.min(i + 1, n - 1)];
+      const o = this.trailAt[Math.max(0, Math.min(i - 1, n - 2))];
+      this.v3.set(o.x - q.x, o.y - q.y, o.z - q.z).cross(this.look3.set(p.x - eye.x, p.y - eye.y, p.z - eye.z));
+      const k = Math.max(0, 1 - i / (n - 1));
+      this.v3.normalize().multiplyScalar(VOLEI.ballRadius * (power ? 1.25 : 0.95) * k);
+      at.setXYZ(i * 2, p.x + this.v3.x, p.y + this.v3.y, p.z + this.v3.z);
+      at.setXYZ(i * 2 + 1, p.x - this.v3.x, p.y - this.v3.y, p.z - this.v3.z);
+      color.setXYZW(i * 2, r, g, b, a * k * k);
+      color.setXYZW(i * 2 + 1, r, g, b, a * k * k);
     }
-    this.trail.instanceMatrix.needsUpdate = true;
+    at.needsUpdate = color.needsUpdate = true;
   }
 
   private marks(world: VolleyWorld, plan: Plan | null, eyes: readonly number[]) {
@@ -513,6 +687,7 @@ export class VolleyScene {
 
   dispose() {
     this.models.forEach((m) => m.dispose());
+    this.models.forEach((m) => this.scene.remove(m.root));
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
@@ -521,6 +696,8 @@ export class VolleyScene {
         x?.dispose();
       }
     });
+    this.light.dispose();
+    this.sky.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }

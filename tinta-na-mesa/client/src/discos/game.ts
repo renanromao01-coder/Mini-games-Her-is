@@ -1,8 +1,17 @@
 import './discos.css';
-import { ABILITIES, DISCOS, DISC_LENGTH, DiscBot, DiscWorld, forward, goalX, type Ability, type DiscEvent, type DiscInput, type DiscLevel, type DiscMode } from '../../../shared/discos';
+import { ABILITIES, DISCOS, DISC_LENGTH, DiscBot, DiscWorld, type Ability, type DiscSave, type DiscEvent, type DiscInput, type DiscLevel, type DiscMode } from '../../../shared/discos';
+import { discRules } from '../../../shared/discos-rede';
+import type { Seat } from '../../../shared/mesa-discos';
+import { NetGame } from '../../../shared/rede';
+import { Lobby } from '../net/lobby';
+import { keepAwake, type Party, type Start } from '../net/party';
 import { beat, discHum, SOUND, vibrate } from '../ui/audio';
 import { backButton, choices, el, icon, loop, soundButton, type Mount } from '../ui/kit';
-import { DiscTable, PLAYER } from './draw';
+import { COLORS, DiscTable, PLAYER } from './draw';
+import { SeatEditor } from './montagem';
+
+interface TableOptions { seats: Seat[]; mode: DiscMode }
+type Powers = [Ability, Ability];
 
 const ART: Record<Ability, string> = {
   canhao: 'M13 2L5 13h6l-1 9 9-12h-7l1-8z',
@@ -19,7 +28,7 @@ const GRIP = 'M7 12V6.5a1.5 1.5 0 013 0V11m0-6a1.5 1.5 0 013 0v6m0-5a1.5 1.5 0 0
 const NAMES = { equipes: ['Magenta', 'Ciano'], todos: ['Magenta', 'Ciano', 'Amarelo', 'Verde'] };
 const ITEMS = { energia: ['Energia!', '#ffd84a'], turbo: ['Acelerou!', '#ff8a4a'], disco: ['Disco extra!', '#fff'] } as const;
 
-export const mount: Mount = (root, exit) => {
+export const mount: Mount = (root, exit, join = null) => {
   const stage = el('div', { class: 'stage discos-stage' });
   root.append(stage);
   const table = new DiscTable();
@@ -42,7 +51,13 @@ export const mount: Mount = (root, exit) => {
   let endTimer = 0;
   /** Conta para encerrar quando o jogador saiu do todos contra todos. */
   let over = 0;
-  const crossings = new Map<number, boolean>();
+  /** Lugar de quem joga neste aparelho. */
+  let me = 0;
+  /** Partida entre aparelhos: cada um mostra só o próprio pedaço da mesa. */
+  let net: { game: NetGame<DiscSave, DiscInput, DiscEvent>; party: Party<TableOptions, Powers>; sent: number; sleep: () => void } | null = null;
+  /** Lugares sem ninguém, jogados pelo computador de quem criou a mesa. */
+  const standIns = new Map<number, DiscBot>();
+  const crossings = new Map<number, number>();
 
   // ---------- escolha ----------
   const list = (Object.keys(ABILITIES) as Ability[]).map((id) => ({ id, name: ABILITIES[id].name, text: ABILITIES[id].text, icon: ART[id] }));
@@ -64,10 +79,44 @@ export const mount: Mount = (root, exit) => {
     el('li', {}, el('b', {}, 'Segurar: '), 'aperte o botão da mão encostado no disco, mexa para mirar e solte.'),
     el('li', {}, el('b', {}, 'Perfeita: '), 'vá de encontro a um disco rápido e devolva mais forte.'),
     el('li', {}, el('b', {}, 'Itens na moldura: '), 'passe o disco por cima para ganhar energia, velocidade ou outro disco.'));
+  const where = choices({ label: 'Onde', store: 'discos.onde', initial: ['aqui'], options: [{ id: 'aqui', name: 'Neste celular' }, { id: 'varios', name: 'Vários celulares' }] });
+  const editor = new SeatEditor(DISCOS.width, DISCOS.own, DISCOS.gap, () => lobby.refresh());
+  const style = choices({ label: 'Partida', store: 'discos.times', initial: ['equipes'], options: [{ id: 'equipes', name: 'Duplas' }, { id: 'todos', name: 'Cada um por si' }] });
+  const modeFor = (n: number): DiscMode => (n === 4 ? (style.value()[0] as DiscMode) : n === 3 ? 'todos' : 'equipes');
+  const recolor = () => editor.paint(COLORS[modeFor(editor.count)]);
+  style.node.addEventListener('click', () => { recolor(); lobby.refresh(); });
+  const mine = el('div', {});
+  const lobby = new Lobby<TableOptions, Powers>({
+    game: 'discos', max: 4, hostNode: el('div', { class: 'host-options' }, editor.node, style.node), pickNode: mine,
+    pick: () => picks[0].value() as Powers,
+    options: (n) => (n >= 2 && editor.count === n ? { seats: editor.seats, mode: modeFor(n) } : null),
+    why: () => 'Esperando mais um celular entrar…',
+    color: (seat, n) => COLORS[modeFor(n)][seat],
+    onMembers: (n) => {
+      editor.setCount(Math.max(2, n));
+      style.node.hidden = n !== 4;
+      recolor();
+    },
+    onStart: (party, s) => startNet(party, s),
+    onClosed: () => finish(),
+  }, join);
+  const play = el('button', { type: 'button', class: 'main-btn', onclick: () => start() }, 'Jogar');
   const setup = el('div', { class: 'panel' }, el('div', {},
     el('div', { class: 'panel-head' }, backButton(exit), el('h2', {}, 'Discos'), soundButton()),
-    seats.node, rival.node, ...picks.map((c) => c.node), help,
-    el('button', { type: 'button', class: 'main-btn', onclick: () => start() }, 'Jogar')));
+    where.node, seats.node, rival.node, lobby.node, ...picks.map((c) => c.node), help, play));
+  const syncWhere = () => {
+    const many = where.value()[0] === 'varios';
+    lobby.node.hidden = !many;
+    seats.node.hidden = rival.node.hidden = play.hidden = many;
+    if (many) mine.append(picks[0].node); else help.before(...picks.map((c) => c.node));
+    syncRival();
+    if (many) picks.slice(1).forEach((c) => { c.node.hidden = true; });
+    else if (lobby.party) lobby.leave();
+  };
+  where.node.addEventListener('click', syncWhere);
+  picks[0].node.addEventListener('click', () => lobby.refresh());
+  if (join) where.node.querySelectorAll('button')[1].click();
+  syncWhere();
   stage.append(setup);
 
   // ---------- partida ----------
@@ -75,7 +124,8 @@ export const mount: Mount = (root, exit) => {
   const pauseButton = backButton(() => finish());
   const hud = el('div', { class: 'hud', hidden: true }, pauseButton, score, soundButton());
   const pad = el('div', { class: 'glide', hidden: true }, 'Deslize o dedo aqui para mover a raquete');
-  stage.append(hud, pad);
+  const waiting = el('div', { class: 'hint', hidden: true });
+  stage.append(hud, pad, waiting);
 
   class Deck {
     readonly node: HTMLElement;
@@ -98,7 +148,7 @@ export const mount: Mount = (root, exit) => {
         this.grip = true;
       });
       for (const t of ['pointerup', 'pointercancel'] as const) this.hand.addEventListener(t, () => { this.grip = false; });
-      this.node = el('div', { class: `deck p${p}${w.mallets.length > 2 && humans[1] ? ' four' : ''}` }, this.hand, ...this.slots);
+      this.node = el('div', { class: net ? 'deck own' : `deck p${p}${w.mallets.length > 2 && humans[1] ? ' four' : ''}` }, this.hand, ...this.slots);
       this.node.style.setProperty('--c', PLAYER[p]);
     }
 
@@ -119,6 +169,10 @@ export const mount: Mount = (root, exit) => {
   }
 
   const fit = () => {
+    // Com vizinho na borda de cima, o placar desce: o disco entra por ali.
+    const low = !!net && !!world?.shape.open(me).top;
+    hud.classList.toggle('low', low);
+    if (net) return table.resize(stage.clientWidth, stage.clientHeight, 62, low ? 122 : 70);
     const tall = stage.clientHeight > stage.clientWidth;
     table.resize(stage.clientWidth, stage.clientHeight, humans[1] && world ? 124 : 60, world ? (glide && tall ? Math.min(260, stage.clientHeight * 0.3) : 72) : 20);
   };
@@ -140,9 +194,35 @@ export const mount: Mount = (root, exit) => {
       const first = Math.floor(Math.random() * all.length);
       return [all[first], all[(first + 1 + Math.floor(Math.random() * (all.length - 1))) % all.length]] as [Ability, Ability];
     });
-    table.setup(count, mode);
+    me = 0;
     world = new DiscWorld(abilities, seed, mode);
+    table.setup(world.shape, mode);
     bots = humans.map((h, p) => (h ? null : new DiscBot(p, level as DiscLevel, seed + p)));
+    enter();
+  }
+
+  /** Partida entre aparelhos: `s` é igual em todos. */
+  function startNet(party: Party<TableOptions, Powers>, s: Start<TableOptions, Powers>) {
+    net?.sleep();
+    const all = Object.keys(ABILITIES) as Ability[];
+    const abilities = s.seats.map((_, i) => {
+      const p = s.picks[i];
+      return (Array.isArray(p) && p.length === 2 && p[0] !== p[1] && p.every((a) => all.includes(a)) ? p : ['muralha', 'turbo']) as Powers;
+    });
+    mode = s.options.mode === 'todos' ? 'todos' : 'equipes';
+    me = s.seats.indexOf(party.me);
+    world = new DiscWorld(abilities, s.seed, mode, s.options.seats.slice(0, s.seats.length), DISCOS.own);
+    net = { game: new NetGame(discRules(world), [...s.seats], party.me, party.hostId), party, sent: 0, sleep: keepAwake() };
+    standIns.clear();
+    humans = s.seats.map((_, p) => p === me);
+    bots = humans.map(() => null);
+    glide = false;
+    pad.hidden = true;
+    table.setup(world.shape, mode, me);
+    enter();
+  }
+
+  function enter() {
     deck.forEach((d) => d.node.remove());
     deck = humans.flatMap((h, p) => (h ? [new Deck(p)] : []));
     stage.append(...deck.map((d) => d.node));
@@ -161,7 +241,13 @@ export const mount: Mount = (root, exit) => {
 
   function finish() {
     world = null;
-    table.setup(2, 'equipes');
+    if (net) {
+      net.sleep();
+      net = null;
+      lobby.rest();
+    }
+    waiting.hidden = true;
+    table.setup(demo.shape, 'equipes');
     deck.forEach((d) => d.node.remove());
     deck = [];
     hud.hidden = pad.hidden = true;
@@ -188,14 +274,17 @@ export const mount: Mount = (root, exit) => {
   }
 
   function showEnd(winner: number) {
-    const won = humans[1] ? `${NAMES[mode][winner]} venceu` : winner === 0 ? 'Vitória!' : 'Derrota';
-    if (winner === 0 || humans[1]) SOUND.win(); else SOUND.lose();
+    const people = humans.filter(Boolean).length > 1;
+    const good = mode === 'equipes' ? winner === me % 2 : winner === me;
+    const won = people ? `${NAMES[mode][winner]} venceu` : good ? 'Vitória!' : 'Derrota';
+    if (good || people) SOUND.win(); else SOUND.lose();
     stage.append(el('div', { class: 'panel end' }, el('div', {},
       el('h2', {}, won),
       el('p', {}, mode === 'todos' ? (winner < 0 ? 'Suas vidas acabaram.' : `${NAMES.todos[winner]} foi quem sobrou na mesa.`) : `Placar final: ${world!.score[0]} a ${world!.score[1]}.`),
       el('div', { class: 'row' },
-        el('button', { type: 'button', class: 'main-btn', onclick: () => start() }, 'Jogar de novo'),
-        el('button', { type: 'button', class: 'main-btn second', onclick: () => finish() }, 'Trocar habilidades')))));
+        net && !net.party.isHost ? el('p', {}, 'Esperando quem criou a mesa começar outra.')
+          : el('button', { type: 'button', class: 'main-btn', onclick: () => (net ? lobby.begin() : start()) }, 'Jogar de novo'),
+        el('button', { type: 'button', class: 'main-btn second', onclick: () => finish() }, net ? 'Voltar para a mesa' : 'Trocar habilidades')))));
   }
 
   function onEvent(e: DiscEvent) {
@@ -215,9 +304,9 @@ export const mount: Mount = (root, exit) => {
       if (mode === 'equipes' && e.last && world!.score[e.by] === DISCOS.goalsToWin - 1) SOUND.tension();
     } else if (e.type === 'out') {
       SOUND.out();
-      pop(e.player === 0 && !humans[1] ? 'Você saiu' : `${NAMES.todos[e.player]} saiu`, PLAYER[e.player]);
+      pop(humans[e.player] && !(humans[1] && me === 0) ? 'Você saiu' : `${NAMES.todos[e.player]} saiu`, PLAYER[e.player]);
       // Sem gente na mesa, não faz sentido esperar os computadores.
-      if (!humans[1] && e.player === 0) over = 1.3;
+      if (!net && !humans[1] && e.player === 0) over = 1.3;
     } else if (e.type === 'poof') SOUND.poof();
     else if (e.type === 'extra') { SOUND.extra(); pop('Mais um disco!'); }
     else if (e.type === 'launch') { SOUND.cannon(); freeze = 0.06; vibrate(40); }
@@ -248,9 +337,10 @@ export const mount: Mount = (root, exit) => {
       const m = world!.mallets[p];
       from ??= { x: at.x, y: at.y, mx: m.x, my: m.y };
       const r = DISCOS.mallet.radius;
+      const { shape } = world!;
       const x = from.mx + (at.x - from.x) * 1.35;
       const y = from.my + (at.y - from.y) * 1.35;
-      const edge = goalX(p) - DISCOS.width / 2;
+      const edge = shape.rects[p].x0;
       const cx = Math.max(edge + r, Math.min(edge + DISCOS.width - r, x));
       const cy = Math.max(DISC_LENGTH / 2 + DISCOS.gap / 2 + r, Math.min(DISC_LENGTH - r, y));
       // Passou da borda: o ponto de partida acompanha, para a volta responder na hora.
@@ -259,13 +349,14 @@ export const mount: Mount = (root, exit) => {
       targets[p] = { x: cx, y: cy };
       return;
     }
-    targets[p] = { x: at.x, y: at.y + forward(p) * lead };
+    const up = world!.shape.dirToGlobal(p, 0, -1);
+    targets[p] = { x: at.x + up.x * lead, y: at.y + up.y * lead };
   };
   /** Qual jogador está no pedaço de mesa tocado. */
   const seatAt = (e: PointerEvent) => {
-    if (!humans[1]) return 0;
+    if (humans.filter(Boolean).length === 1) return me;
     const at = point(e);
-    return (at.y < DISC_LENGTH / 2 ? 1 : 0) + (humans.length > 2 && at.x > world!.width / 2 ? 2 : 0);
+    return (at.y < DISC_LENGTH / 2 ? 1 : 0) + (humans.length > 2 && at.x > world!.shape.bounds.x1 / 2 ? 2 : 0);
   };
   canvas.addEventListener('pointerdown', (e) => {
     if (!world) return;
@@ -298,14 +389,72 @@ export const mount: Mount = (root, exit) => {
   const demo = new DiscWorld([['canhao', 'duplo'], ['ima', 'fantasma']], 7);
   const demoBots = [new DiscBot(0, 'normal', 1), new DiscBot(1, 'normal', 2)];
 
+  /** Rede: comandos daqui, mensagens dos outros e lugares de quem saiu. */
+  function stepNet(dt: number) {
+    const n = net!;
+    const w = world!;
+    const { game, party } = n;
+    party.receive((from, m) => game.receive(from, m));
+    pending += dt * game.rate;
+    while (pending >= 1 / 60) {
+      pending -= 1 / 60;
+      const d = deck[0];
+      const t = targets[me];
+      const inputs: Record<number, DiscInput> = { [me]: { target: t && w.shape.toLocal(me, t), grip: d.grip, use: d.use } };
+      d.use = null;
+      for (const [p, bot] of standIns) {
+        const i = bot.think(w, 1 / 60);
+        inputs[p] = { ...i, target: i.target && w.shape.toLocal(p, i.target) };
+      }
+      game.advance(inputs).forEach(onEvent);
+      if (!world) return;
+    }
+    game.ease(dt);
+    if (performance.now() - n.sent > 30) {
+      n.sent = performance.now();
+      party.send(game.message());
+    }
+    const quiet = game.owner.findIndex((o) => o !== party.me && party.silence(o) > 5);
+    if (party.isHost && quiet >= 0 && w.winner === null) {
+      game.takeOver(quiet);
+      standIns.set(quiet, new DiscBot(quiet, 'normal', quiet + 1));
+      pop('Celular saiu', PLAYER[quiet]);
+    }
+    if (game.lost) {
+      lobby.leave('Este celular ficou sem sinal e saiu da partida.');
+      return finish();
+    }
+    const text = game.waiting !== null && w.winner === null ? 'Esperando o outro celular…' : '';
+    waiting.hidden = !text;
+    waiting.textContent = text;
+  }
+
+  /** Desenha com a correção da rede ainda deslizando. */
+  function withDrift(w: DiscWorld, draw: () => void) {
+    const moved: { o: { x: number; y: number; prevX?: number; prevY?: number }; x: number; y: number }[] = [];
+    const nudge = (id: string, o: { x: number; y: number; prevX?: number; prevY?: number }) => {
+      const d = net?.game.drift.get(id);
+      if (!d) return;
+      moved.push({ o, x: o.x, y: o.y });
+      o.x += d.x;
+      o.y += d.y;
+    };
+    w.mallets.forEach((m, i) => nudge(`m${i}`, m));
+    w.discs.forEach((d) => nudge(`d${d.id}`, d));
+    draw();
+    for (const { o, x, y } of moved) [o.x, o.y] = [x, y];
+  }
+
   const stopLoop = loop((dt) => {
+    if (net && world) stepNet(dt);
     const w = world ?? demo;
-    if (freeze > 0) freeze -= dt;
+    if (net) freeze = slow = 0;
+    else if (freeze > 0) freeze -= dt;
     else {
       slow = Math.max(0, slow - dt);
       pending += dt * (slow > 0 ? 0.35 : 1);
     }
-    while (pending >= step) {
+    while (!net && pending >= step) {
       pending -= step;
       const inputs: DiscInput[] = w.mallets.map((_, p) => {
         if (!world) return demoBots[p].think(demo);
@@ -326,7 +475,7 @@ export const mount: Mount = (root, exit) => {
       for (const d of world.discs) {
         const speed = d.held || d.stopped ? 0 : Math.hypot(d.vx, d.vy);
         top = Math.max(top, speed);
-        const above = d.y < DISC_LENGTH / 2;
+        const above = d.seat;
         if (crossings.has(d.id) && crossings.get(d.id) !== above && speed > 170) SOUND.whoosh(Math.min(1, speed / 400));
         crossings.set(d.id, above);
       }
@@ -338,15 +487,17 @@ export const mount: Mount = (root, exit) => {
         showEnd(-1);
       }
     } else { beat(null); discHum(null); }
-    table.render(w, pending / step, dt, world ? humans : [true, true, true, true]);
+    withDrift(w, () => table.render(w, net ? 1 : pending / step, dt, world ? humans : [true, true, true, true]));
     if (world && endTimer > 0 && (endTimer -= dt) <= 0) showEnd(world.winner!);
   });
   const resizing = new ResizeObserver(fit);
   resizing.observe(stage);
   // Só no desenvolvimento: deixa os testes de tela lerem a partida.
-  if (import.meta.env.DEV) Object.assign(window, { discos: () => world });
+  if (import.meta.env.DEV) Object.assign(window, { discos: () => world, rede: () => net?.game });
 
   return () => {
+    net?.sleep();
+    lobby.dispose();
     stopLoop();
     beat(null);
     discHum(null);

@@ -33,6 +33,7 @@ Feita em etapas, uma técnica por vez.
 ## Os três jogos
 
 - `client/index.html` + `main.ts` são o menu; cada jogo exporta `mount(root, sair)` e devolve como desmontar.
-- Regras em `shared/`, sem DOM e com semente: os aparelhos só mandam comandos, para o servidor usar o mesmo código depois.
+- Regras em `shared/`, sem DOM e com semente: na rede cada aparelho refaz a simulação, então nada de `Math.random` nem relógio ali.
+- Mudou o estado de um jogo? Atualizar `save/load` e o `*-rede.ts` dele.
 - Prioridade no vôlei é a jogabilidade. Discos: dinâmico, com sensação de velocidade e bons sons.
 - Sons são sintetizados em `ui/audio.ts`; sem arquivos.

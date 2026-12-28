@@ -1,4 +1,5 @@
-import { DISCOS, DISC_LENGTH, columnX, forward, goalX, goalY, type Disc, type DiscEvent, type DiscWorld, type ItemKind } from '../../../shared/discos';
+import { DISCOS, type Disc, type DiscEvent, type DiscWorld, type ItemKind, type Target } from '../../../shared/discos';
+import { DiscTableShape, facing } from '../../../shared/mesa-discos';
 
 type Ctx = CanvasRenderingContext2D;
 /** Cores por lugar: em equipes, os dois do mesmo lado têm tons parecidos. */
@@ -8,10 +9,6 @@ export const COLORS = {
 };
 export let PLAYER: string[] = COLORS.equipes;
 const TAU = Math.PI * 2;
-const L = DISC_LENGTH;
-let W: number = DISCOS.width;
-let PLAYERS = 2;
-const MID = L / 2;
 const ITEM: Record<ItemKind, string> = { energia: '#ffd84a', turbo: '#ff6a2b', disco: '#ffffff' };
 const LINE = 'rgba(214,226,255,.2)';
 
@@ -26,8 +23,6 @@ export class DiscTable {
   private glow = PLAYER.map((c) => glowSprite(c));
   private readonly white = glowSprite('#ffffff');
   scale = 1;
-  ox = 0;
-  oy = 0;
   private dpr = 1;
   private sparks: Spark[] = [];
   private rings: Ring[] = [];
@@ -39,12 +34,17 @@ export class DiscTable {
   private zoom = 0;
   private readonly lines: { x: number; y: number; dx: number; dy: number; life: number; color: string }[] = [];
   private clock = 0;
+  private shape = new DiscTableShape(facing(2, DISCOS.width, DISCOS.half, DISCOS.gap), DISCOS.width, DISCOS.half, DISCOS.gap);
+  /** Lugar que este aparelho mostra sozinho; null mostra a mesa inteira. */
+  private view: number | null = null;
+  /** Meio da tela, em px. */
+  private cx = 0;
+  private cy = 0;
 
-  /** Troca entre a mesa de dois e a de quatro celulares. */
-  setup(players: number, mode: 'equipes' | 'todos') {
-    PLAYERS = players;
+  setup(shape: DiscTableShape, mode: 'equipes' | 'todos', view: number | null = null) {
+    this.shape = shape;
+    this.view = view;
     PLAYER = COLORS[mode];
-    W = players > 2 ? DISCOS.width * 2 + DISCOS.gap : DISCOS.width;
     this.glow = PLAYER.map((c) => glowSprite(c));
     this.trails.clear();
     this.sparks = [];
@@ -56,23 +56,58 @@ export class DiscTable {
     this.dpr = Math.min(2, devicePixelRatio || 1);
     this.canvas.width = Math.round(width * this.dpr);
     this.canvas.height = Math.round(height * this.dpr);
-    const rim = 4;
-    this.scale = Math.max(0.5, Math.min(width / (W + 2 * rim), (height - top - bottom) / (L + 2 * rim)));
-    this.ox = (width - W * this.scale) / 2;
-    this.oy = top + (height - top - bottom - L * this.scale) / 2;
+    const { shape, view } = this;
+    if (view === null) {
+      const rim = 4;
+      const b = shape.bounds;
+      this.scale = Math.max(0.5, Math.min(width / (b.x1 - b.x0 + 2 * rim), (height - top - bottom) / (b.y1 - b.y0 + 2 * rim)));
+      this.cx = width / 2;
+      this.cy = top + (height - top - bottom) / 2;
+    } else {
+      // Só o pedaço deste celular: as bordas que continuam no vizinho ficam rentes à borda da tela.
+      const open = shape.open(view);
+      const from = open.top ? 0 : top;
+      this.scale = Math.max(0.5, Math.min(width / shape.width, (height - from - bottom) / shape.height));
+      const [w, h] = [shape.width * this.scale, shape.height * this.scale];
+      this.cx = open.left === open.right ? width / 2 : open.left ? w / 2 : width - w / 2;
+      this.cy = open.top ? h / 2 : from + (height - from - bottom) / 2;
+    }
     this.bake();
   }
 
+  /** Centro e giro do que aparece na tela. */
+  private get eye() {
+    const { shape, view } = this;
+    if (view !== null) return shape.seats[view];
+    const b = shape.bounds;
+    return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, turn: 0 };
+  }
+
   toTable(px: number, py: number) {
-    return { x: (px - this.ox) / this.scale, y: (py - this.oy) / this.scale };
+    const { x, y, turn } = this.eye;
+    const [u, v] = [(px - this.cx) / this.scale, (py - this.cy) / this.scale];
+    const [c, s] = [Math.round(Math.cos(turn * TAU / 4)), Math.round(Math.sin(turn * TAU / 4))];
+    return { x: x + u * c - v * s, y: y + u * s + v * c };
   }
 
   private camera(ctx: Ctx, dx = 0, dy = 0) {
-    const z = 1 + (ctx === this.ctx ? this.zoom * 0.025 : 0);
-    const k = this.scale * this.dpr * z;
-    const cx = (W * this.scale * (z - 1)) / 2;
-    const cy = (L * this.scale * (z - 1)) / 2;
-    ctx.setTransform(k, 0, 0, k, (this.ox + dx - cx) * this.dpr, (this.oy + dy - cy) * this.dpr);
+    const { x, y, turn } = this.eye;
+    const k = this.scale * this.dpr * (1 + (ctx === this.ctx ? this.zoom * 0.025 : 0));
+    ctx.setTransform(k, 0, 0, k, (this.cx + dx) * this.dpr, (this.cy + dy) * this.dpr);
+    ctx.rotate((-turn * TAU) / 4);
+    ctx.translate(-x, -y);
+  }
+
+  /** Desenha nas coordenadas de um celular: origem no canto, gol embaixo. */
+  private seat(ctx: Ctx, p: number, draw: (w: number, h: number) => void) {
+    const { x, y, turn } = this.shape.seats[p];
+    const { width, height } = this.shape;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((turn * TAU) / 4);
+    ctx.translate(-width / 2, -height / 2);
+    draw(width, height);
+    ctx.restore();
   }
 
   /** Tampo, linhas e luzes: só muda com o tamanho da tela. */
@@ -87,72 +122,88 @@ export class DiscTable {
     c.fillRect(0, 0, this.table.width, this.table.height);
     this.camera(c);
 
-    for (let p = 0; p < PLAYERS; p++) {
-      const x0 = columnX(p);
-      const gx = goalX(p);
-      const w = DISCOS.width;
-      const y0 = p % 2 === 0 ? MID + DISCOS.gap / 2 : 0;
-      const h = DISCOS.half;
+    // Luz e reflexo são da mesa inteira: continuam de um celular para o outro.
+    const b = this.shape.bounds;
+    const top = c.createLinearGradient(b.x0, b.y0, b.x1, b.y1);
+    top.addColorStop(0, '#252c3e');
+    top.addColorStop(0.5, '#1a2030');
+    top.addColorStop(1, '#11141e');
+    const shine = c.createLinearGradient(b.x0, b.y0, b.x1, b.y0 + (b.y1 - b.y0) * 0.8);
+    for (const at of [0.22, 0.62]) {
+      shine.addColorStop(at, 'rgba(255,255,255,0)');
+      shine.addColorStop(at + 0.1, 'rgba(255,255,255,.055)');
+      shine.addColorStop(at + 0.2, 'rgba(255,255,255,0)');
+    }
+    this.shape.rects.forEach((q, p) => {
+      const [x0, y0, rw, rh] = [q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0];
       // Aro de luz na cor do dono
       c.save();
       c.shadowColor = PLAYER[p];
       c.shadowBlur = 16 * this.dpr;
       c.fillStyle = PLAYER[p];
       c.beginPath();
-      c.roundRect(x0 - 1.3, y0 - 1.3, w + 2.6, h + 2.6, 5);
+      c.roundRect(x0 - 1.3, y0 - 1.3, rw + 2.6, rh + 2.6, 5);
       c.fill();
       c.restore();
       c.save();
       c.beginPath();
-      c.roundRect(x0, y0, w, h, 4);
+      c.roundRect(x0, y0, rw, rh, 3);
       c.clip();
-      const top = c.createLinearGradient(x0, y0, x0 + w, y0 + h);
-      top.addColorStop(0, '#222838');
-      top.addColorStop(0.5, '#191e2b');
-      top.addColorStop(1, '#12151f');
       c.fillStyle = top;
-      c.fillRect(x0, y0, w, h);
-      // Furinhos de ar
+      c.fillRect(x0, y0, rw, rh);
+      // Furinhos de ar, na mesma malha para todos
       c.fillStyle = 'rgba(255,255,255,.055)';
-      for (let y = y0 + 3; y < y0 + h; y += 6) for (let x = x0 + 3; x < x0 + w; x += 6) c.fillRect(x - 0.3, y - 0.3, 0.6, 0.6);
-      // Reflexo largo de lâmpada
-      const shine = c.createLinearGradient(x0, y0, x0 + w, y0 + h * 0.7);
-      shine.addColorStop(0.3, 'rgba(255,255,255,0)');
-      shine.addColorStop(0.45, 'rgba(255,255,255,.06)');
-      shine.addColorStop(0.6, 'rgba(255,255,255,0)');
+      for (let y = Math.ceil(y0 / 6) * 6; y < y0 + rh; y += 6) for (let x = Math.ceil(x0 / 6) * 6; x < x0 + rw; x += 6) c.fillRect(x - 0.3, y - 0.3, 0.6, 0.6);
       c.fillStyle = shine;
-      c.fillRect(x0, y0, w, h);
-      // Área do gol e meio-círculo do centro
-      const line = goalY(p);
-      const f = forward(p);
-      const area = c.createRadialGradient(gx, line, 0, gx, line, 34);
-      area.addColorStop(0, `${PLAYER[p]}66`);
-      area.addColorStop(1, `${PLAYER[p]}00`);
-      c.fillStyle = area;
-      c.fillRect(x0, y0, w, h);
+      c.fillRect(x0, y0, rw, rh);
+      this.seat(c, p, (w, h) => {
+        const area = c.createRadialGradient(w / 2, h, 0, w / 2, h, 40);
+        area.addColorStop(0, `${PLAYER[p]}66`);
+        area.addColorStop(1, `${PLAYER[p]}00`);
+        c.fillStyle = area;
+        c.fillRect(0, 0, w, h);
+        c.strokeStyle = LINE;
+        c.lineWidth = 0.7;
+        c.beginPath();
+        c.arc(w / 2, h, 27, 0, TAU);
+        c.stroke();
+        c.lineWidth = 0.5;
+        c.strokeRect(4, 4, w - 8, h - 8);
+      });
+      c.restore();
+    });
+    // Passagens: círculo e linha que se completam na tela do vizinho
+    for (const m of this.shape.seams) {
+      const [mx, my] = [m.x + (m.tx * m.length) / 2, m.y + (m.ty * m.length) / 2];
+      c.save();
+      c.beginPath();
+      for (const q of [this.shape.rects[m.a], this.shape.rects[m.b]]) c.rect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
+      c.clip();
       c.strokeStyle = LINE;
       c.lineWidth = 0.7;
       c.beginPath();
-      c.arc(gx, line, 27, 0, TAU);
+      c.arc(mx, my, Math.min(19, m.length * 0.3), 0, TAU);
       c.stroke();
-      c.beginPath();
-      c.arc(gx, MID, 19, 0, TAU);
-      c.stroke();
-      c.beginPath();
-      c.moveTo(x0, MID - f * -(DISCOS.gap / 2 + 0.6));
-      c.lineTo(x0 + w, MID - f * -(DISCOS.gap / 2 + 0.6));
-      c.stroke();
+      // O aro colorido abre na passagem.
       c.restore();
+      c.fillStyle = '#2a3145';
+      const g = DISCOS.gap / 2 + 0.2;
+      c.save();
+      c.transform(m.tx, m.ty, m.nx, m.ny, m.x, m.y);
+      c.fillRect(2, -g, m.length - 4, g * 2);
+      c.restore();
+    }
+    this.shape.seats.forEach((_, p) => this.seat(c, p, (w, h) => {
       // Boca do gol
       c.fillStyle = '#05060a';
-      c.fillRect(gx - DISCOS.goal / 2, line - (p % 2 === 0 ? 0.6 : 2), DISCOS.goal, 2.6);
+      c.fillRect((w - DISCOS.goal) / 2, h - 0.6, DISCOS.goal, 2.6);
       c.fillStyle = PLAYER[p];
       for (const x of [-1, 1]) {
         c.beginPath();
-        c.arc(gx + (x * DISCOS.goal) / 2, line, 1.5, 0, TAU);
+        c.arc(w / 2 + (x * DISCOS.goal) / 2, h, 1.5, 0, TAU);
         c.fill();
       }
-    }
+    }));
   }
 
   onEvent(e: DiscEvent) {
@@ -164,15 +215,14 @@ export class DiscTable {
       this.zoom = Math.max(this.zoom, e.cannon ? 1 : e.perfect ? 0.6 : k * k * 0.4);
     } else if (e.type === 'wall') this.burst(e.x, e.y, '#cfe0ff', 3, 45);
     else if (e.type === 'goal') {
-      const line = goalY(e.on);
       const color = PLAYER[e.by < 0 ? e.on : e.by];
-      this.burst(e.x, line, color, 70, 190);
-      this.ring(e.x, line, 70, color);
+      this.burst(e.x, e.y, color, 70, 190);
+      this.ring(e.x, e.y, 70, color);
       this.shake = 13;
       this.zoom = 1;
       this.flash[e.by < 0 ? e.on : e.by] = 1;
     } else if (e.type === 'out') {
-      this.burst(goalX(e.player), goalY(e.player) + forward(e.player) * 30, PLAYER[e.player], 90, 220);
+      this.burst(this.shape.seats[e.player].x, this.shape.seats[e.player].y, PLAYER[e.player], 90, 220);
       this.shake = 16;
     } else if (e.type === 'poof') {
       this.burst(e.x, e.y, '#d9c8ff', 14, 70);
@@ -222,13 +272,15 @@ export class DiscTable {
     const top = w.discs.reduce((m, d) => Math.max(m, Math.hypot(d.vx, d.vy)), 0);
     this.heat += (Math.max(0, Math.min(1, (top - 120) / 260)) - this.heat) * Math.min(1, dt * 4);
     this.zoom *= Math.exp(-dt * 8);
+    ctx.save();
+    if (this.view !== null) this.seatClip(ctx, this.view);
     this.drawHeat(ctx);
 
     this.flash.forEach((f, p) => {
       if (f <= 0) return;
       ctx.globalAlpha = f * 0.4;
       ctx.fillStyle = PLAYER[p];
-      ctx.fillRect(0, 0, W, L);
+      for (const q of this.shape.rects) ctx.fillRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
       ctx.globalAlpha = 1;
       this.flash[p] = f - dt * 1.6;
     });
@@ -254,8 +306,22 @@ export class DiscTable {
     }
     w.mallets.forEach((m, p) => { if (!m.out) this.drawMallet(ctx, m.x, m.y, p, m); });
     this.drawEffects(ctx, dt);
-    this.drawBezel(ctx);
+    if (this.view === null) this.drawBezel(ctx);
     if (w.target) this.drawSymbol(ctx, w.target);
+    ctx.restore();
+  }
+
+  /** Só o próprio pedaço, com folga para o disco entrar no gol. */
+  private seatClip(ctx: Ctx, p: number) {
+    const { x, y, turn } = this.shape.seats[p];
+    const { width, height } = this.shape;
+    const m = ctx.getTransform();
+    ctx.translate(x, y);
+    ctx.rotate((turn * TAU) / 4);
+    ctx.beginPath();
+    ctx.rect(-width / 2 - 1.5, -height / 2 - 1.5, width + 3, height + 12);
+    ctx.setTransform(m);
+    ctx.clip();
   }
 
   private drawTrail(ctx: Ctx, d: Disc) {
@@ -406,9 +472,9 @@ export class DiscTable {
     ctx.globalAlpha = this.heat * (0.55 + Math.sin(this.clock * 18) * 0.2);
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 0.6 + this.heat * 1.2;
-    for (let p = 0; p < PLAYERS; p++) {
+    for (const q of this.shape.rects) {
       ctx.beginPath();
-      ctx.roundRect(columnX(p), p % 2 === 0 ? MID + DISCOS.gap / 2 : 0, DISCOS.width, DISCOS.half, 4);
+      ctx.roundRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0, 4);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -462,58 +528,70 @@ export class DiscTable {
 
   /** Quem saiu: celular apagado e gol fechado. */
   private drawOut(ctx: Ctx, p: number) {
-    ctx.fillStyle = 'rgba(5,6,10,.62)';
-    ctx.fillRect(columnX(p), p % 2 === 0 ? MID + DISCOS.gap / 2 : 0, DISCOS.width, DISCOS.half);
-    ctx.fillStyle = '#7d8494';
-    ctx.fillRect(goalX(p) - DISCOS.goal / 2, goalY(p) - (p % 2 === 0 ? 1.6 : 0), DISCOS.goal, 1.6);
+    this.seat(ctx, p, (w, h) => {
+      ctx.fillStyle = 'rgba(5,6,10,.62)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#7d8494';
+      ctx.fillRect((w - DISCOS.goal) / 2, h - 1.6, DISCOS.goal, 1.6);
+    });
   }
 
-  private drawTarget(ctx: Ctx, t: { kind: ItemKind; x: number; life: number }) {
+  private drawTarget(ctx: Ctx, t: Target) {
     const r = DISCOS.target.radius * (1 + Math.sin(this.clock * 6) * 0.06);
     ctx.globalAlpha = Math.min(1, t.life * 1.5);
     ctx.strokeStyle = ITEM[t.kind];
     ctx.fillStyle = `${ITEM[t.kind]}38`;
     ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.arc(t.x, MID, r, 0, TAU);
+    ctx.arc(t.x, t.y, r, 0, TAU);
     ctx.fill();
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
 
-  private drawSymbol(ctx: Ctx, t: { kind: ItemKind; x: number }) {
+  private drawSymbol(ctx: Ctx, t: Target) {
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.rotate((this.eye.turn * TAU) / 4);
+    if (this.view !== null) {
+      // Metade do item está na tela do vizinho: o desenho vem um pouco para dentro da sua.
+      const at = this.shape.toLocal(this.view, t);
+      const [w, h] = [this.shape.width / 2 - 5.5, this.shape.height / 2 - 5.5];
+      ctx.translate(Math.max(-w, Math.min(w, at.x)) - at.x, Math.max(-h, Math.min(h, at.y)) - at.y);
+    }
     ctx.fillStyle = ctx.strokeStyle = ITEM[t.kind];
     ctx.lineWidth = 1;
     ctx.lineCap = ctx.lineJoin = 'round';
     ctx.beginPath();
     if (t.kind === 'energia') {
-      for (const [x, y] of [[0.9, -3.6], [-2.4, 0.7], [-0.2, 0.7], [-0.9, 3.6], [2.4, -0.7], [0.2, -0.7]]) ctx.lineTo(t.x + x, MID + y);
+      for (const [x, y] of [[0.9, -3.6], [-2.4, 0.7], [-0.2, 0.7], [-0.9, 3.6], [2.4, -0.7], [0.2, -0.7]]) ctx.lineTo(x, y);
       ctx.fill();
     } else if (t.kind === 'turbo') {
-      for (const o of [-1.8, 1.4]) { ctx.moveTo(t.x + o - 1, MID - 2.4); ctx.lineTo(t.x + o + 1.2, MID); ctx.lineTo(t.x + o - 1, MID + 2.4); }
+      for (const o of [-1.8, 1.4]) { ctx.moveTo(o - 1, -2.4); ctx.lineTo(o + 1.2, 0); ctx.lineTo(o - 1, 2.4); }
       ctx.stroke();
     } else {
-      ctx.moveTo(t.x - 2.4, MID);
-      ctx.lineTo(t.x + 2.4, MID);
-      ctx.moveTo(t.x, MID - 2.4);
-      ctx.lineTo(t.x, MID + 2.4);
+      ctx.moveTo(-2.4, 0);
+      ctx.lineTo(2.4, 0);
+      ctx.moveTo(0, -2.4);
+      ctx.lineTo(0, 2.4);
       ctx.stroke();
     }
+    ctx.restore();
   }
 
   private drawWall(ctx: Ctx, p: number, left: number) {
-    const y = goalY(p) + forward(p) * 2.2;
-    ctx.globalAlpha = left < 2 ? 0.45 + 0.4 * Math.sin(this.clock * 16) : 0.95;
-    ctx.lineCap = 'round';
-    for (const [width, color] of [[4.4, `${PLAYER[p]}88`], [1.5, '#fff']] as const) {
-      ctx.lineWidth = width;
-      ctx.strokeStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(goalX(p) - DISCOS.goal / 2, y);
-      ctx.lineTo(goalX(p) + DISCOS.goal / 2, y);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
+    this.seat(ctx, p, (w, h) => {
+      ctx.globalAlpha = left < 2 ? 0.45 + 0.4 * Math.sin(this.clock * 16) : 0.95;
+      ctx.lineCap = 'round';
+      for (const [width, color] of [[4.4, `${PLAYER[p]}88`], [1.5, '#fff']] as const) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo((w - DISCOS.goal) / 2, h - 2.2);
+        ctx.lineTo((w + DISCOS.goal) / 2, h - 2.2);
+        ctx.stroke();
+      }
+    });
   }
 
   private drawMagnet(ctx: Ctx, x: number, y: number, p: number) {
@@ -553,17 +631,18 @@ export class DiscTable {
     ctx.globalAlpha = 1;
   }
 
-  /** Moldura entre os dois celulares: passa por cima do disco. */
+  /** Moldura entre os celulares: passa por cima do disco. */
   private drawBezel(ctx: Ctx) {
-    ctx.fillStyle = '#07080c';
-    ctx.fillRect(-3, MID - DISCOS.gap / 2 + 0.4, W + 6, DISCOS.gap - 0.8);
-    ctx.fillStyle = 'rgba(255,255,255,.1)';
-    ctx.fillRect(-3, MID - 0.15, W + 6, 0.3);
-    if (PLAYERS < 3) return;
-    ctx.fillStyle = '#07080c';
-    ctx.fillRect(W / 2 - DISCOS.gap / 2 + 0.4, -3, DISCOS.gap - 0.8, L + 6);
-    ctx.fillStyle = 'rgba(255,255,255,.1)';
-    ctx.fillRect(W / 2 - 0.15, -3, 0.3, L + 6);
+    for (const m of this.shape.seams) {
+      const g = DISCOS.gap / 2 - 0.4;
+      ctx.save();
+      ctx.transform(m.tx, m.ty, m.nx, m.ny, m.x, m.y);
+      ctx.fillStyle = '#07080c';
+      ctx.fillRect(-3, -g, m.length + 6, g * 2);
+      ctx.fillStyle = 'rgba(255,255,255,.1)';
+      ctx.fillRect(-3, -0.15, m.length + 6, 0.3);
+      ctx.restore();
+    }
   }
 }
 

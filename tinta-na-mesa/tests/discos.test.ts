@@ -12,7 +12,7 @@ const run = (w: DiscWorld, seconds: number, inputs = [DISC_IDLE, DISC_IDLE]) => 
   for (let i = 0; i < seconds * DISCOS.tickRate; i++) all.push(...w.step(inputs));
   return all;
 };
-const launch = (w: DiscWorld, x: number, y: number, vx: number, vy: number) => Object.assign(w.discs[0], { x, y, vx, vy, spin: 0 });
+const launch = (w: DiscWorld, x: number, y: number, vx: number, vy: number) => Object.assign(w.discs[0], { x, y, vx, vy, spin: 0, seat: y > MID ? 0 : 1 });
 const away = (w: DiscWorld) => w.mallets.forEach((m) => { m.x = 10; });
 
 describe('discos', () => {
@@ -104,7 +104,7 @@ describe('discos', () => {
     w.step([{ ...DISC_IDLE, target: { x: 45, y: 120 } }, DISC_IDLE]);
     expect(w.discs.filter((d) => d.fake)).toHaveLength(3);
     w.discs = w.discs.filter((d) => d.fake);
-    w.discs.forEach((d) => Object.assign(d, { x: 45, y: 20, vx: 0, vy: -200 }));
+    w.discs.forEach((d) => Object.assign(d, { x: 45, y: 20, vx: 0, vy: -200, seat: 1 }));
     const events = run(w, 0.4);
     expect(events.filter((e) => e.type === 'poof')).toHaveLength(3);
     expect(w.score).toEqual([0, 0]);
@@ -127,7 +127,7 @@ describe('discos', () => {
     const w = make();
     away(w);
     for (let i = 0; i < DISCOS.extra.every * DISCOS.tickRate + 5; i++) {
-      Object.assign(w.discs[0], { x: 45, y: 60, vx: 0, vy: 0 });
+      Object.assign(w.discs[0], { x: 45, y: 60, vx: 0, vy: 0, seat: 1 });
       w.step([DISC_IDLE, DISC_IDLE]);
     }
     expect(w.discs.length).toBeGreaterThan(1);
@@ -144,7 +144,7 @@ describe('discos', () => {
     let t = 0;
     for (; w.winner === null && t < 600; t += 1 / DISCOS.tickRate) {
       w.step(bots.map((b) => b.think(w)));
-      w.mallets.forEach((m, i) => expect(m.x > w.width / 2).toBe(i >= 2));
+      w.mallets.forEach((m, i) => expect(m.x > 92).toBe(i >= 2));
     }
     expect(w.winner).not.toBeNull();
     expect(w.score.filter((n) => n > 0)).toHaveLength(1);

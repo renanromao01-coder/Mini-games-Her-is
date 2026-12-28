@@ -1,7 +1,7 @@
 import { isMuted, load, save, SOUND, toggleMute } from './audio';
 
-/** Um jogo monta na raiz e devolve como desmontar. `exit` volta ao menu. */
-export type Mount = (root: HTMLElement, exit: () => void) => () => void;
+/** Um jogo monta na raiz e devolve como desmontar. `exit` volta ao menu; `join` é a mesa em que já entrar. */
+export type Mount = (root: HTMLElement, exit: () => void, join?: string | null) => () => void;
 
 type Child = Node | string | null | false;
 

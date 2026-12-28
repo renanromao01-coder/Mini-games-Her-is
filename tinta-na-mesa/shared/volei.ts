@@ -109,6 +109,14 @@ export type VolleyEvent =
   | { type: 'serve'; player: number }
   | { type: 'end'; winner: 0 | 1 };
 
+/** Tudo o que muda durante a partida. */
+export interface VolleySave {
+  players: Athlete[]; ball: Ball; plan: Plan | null;
+  score: [number, number]; turn: [number, number]; rng: number;
+  phase: VolleyWorld['phase']; side: 0 | 1; touches: number; chain: number; server: number; clock: number;
+  rally: number; winner: 0 | 1 | null; lastSide: 0 | 1; lastPlayer: number; lastOff: number; fromServe: boolean; phaseT: number;
+}
+
 export type VolleyLevel = 'facil' | 'normal' | 'dificil';
 /** Ajuda para quem joga: janela de tempo, corrida automática e toque automático fraco. */
 const HELP: Record<VolleyLevel, { window: number; assist: number; react: number; auto: boolean }> = {
@@ -144,7 +152,7 @@ export class VolleyWorld {
   private lastOff = 0;
   private fromServe = false;
   private phaseT = 0;
-  private turn = [0, 0];
+  private turn: [number, number] = [0, 0];
   private readonly rng: Rng;
   private readonly help: (typeof HELP)[VolleyLevel];
   private events: VolleyEvent[] = [];
@@ -227,6 +235,33 @@ export class VolleyWorld {
     else if (this.phase !== 'fim' || !ball.inHand) this.stepBall(dt);
     if (this.phase === 'ponto' && this.phaseT > V.pause.point) this.next();
     return this.events;
+  }
+
+  // ---------- guardar e voltar no tempo (partida entre aparelhos) ----------
+
+  save(): VolleySave {
+    return {
+      players: this.players.map((p) => ({ ...p, press: p.press && { ...p.press }, request: p.request && { ...p.request, swipe: p.request.swipe && { ...p.request.swipe } }, stats: { ...p.stats } })),
+      ball: { ...this.ball },
+      plan: this.plan && { ...this.plan },
+      score: [...this.score], turn: [...this.turn], rng: this.rng.state,
+      phase: this.phase, side: this.side, touches: this.touches, chain: this.chain, server: this.server, clock: this.clock,
+      rally: this.rally, winner: this.winner, lastSide: this.lastSide, lastPlayer: this.lastPlayer, lastOff: this.lastOff,
+      fromServe: this.fromServe, phaseT: this.phaseT,
+    };
+  }
+
+  load(s: VolleySave) {
+    s.players.forEach((p, i) => Object.assign(this.players[i], p, {
+      press: p.press && { ...p.press }, request: p.request && { ...p.request, swipe: p.request.swipe && { ...p.request.swipe } }, stats: { ...p.stats },
+    }));
+    Object.assign(this.ball, s.ball);
+    this.plan = s.plan && { ...s.plan };
+    this.score = [...s.score];
+    this.turn = [...s.turn];
+    this.rng.state = s.rng;
+    const { phase, side, touches, chain, server, clock, rally, winner, lastSide, lastPlayer, lastOff, fromServe, phaseT } = s;
+    Object.assign(this, { phase, side, touches, chain, server, clock, rally, winner, lastSide, lastPlayer, lastOff, fromServe, phaseT });
   }
 
   // ---------- comandos ----------

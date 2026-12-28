@@ -1,7 +1,7 @@
 # Tinta na Mesa
 
 Jogos para celulares encostados na mesa, formando uma arena só: Vôlei, Discos e Paintball.
-Por enquanto tudo roda em um aparelho (contra o computador ou dividindo a tela); a ligação entre celulares é a etapa 3.
+Vôlei e Discos já jogam com cada pessoa no seu celular (até 4); o Paintball ainda roda em um aparelho só.
 Especificação completa: [`docs/especificacao.md`](docs/especificacao.md).
 
 ## Rodar
@@ -18,7 +18,8 @@ npm run build    # confere os tipos e gera dist/
 - [x] 1. Simulador local com 2 telas: bolinha de controle, travessia dos tiros, manchas, obstáculos, bots
 - [x] Menu, sons e vibração; modo de discos (2 ou 4 celulares); modo de vôlei (1x1 e 2x2); eliminação no paintball
 - [ ] 2. Até 4 telas, munição 20/50/100, os outros dois modos, território, anti-camping, resultado
-- [ ] 3. Servidor autoritativo, salas por código/QR, editor de layout, calibração, aviso de tiro
+- [x] 3a. Vários celulares no vôlei e nos discos, com montagem livre da mesa nos discos
+- [ ] 3b. Vários celulares no paintball, calibração, aviso de tiro
 - [ ] 4. PWA, Wake Lock, desempenho
 
 ## Ideias anotadas (não começar sem o Renan pedir)
@@ -50,6 +51,18 @@ sempre a mesma cena: `/?jogo=paintball&mesa=5&semente=2026&luz=noite&sem=relevo,
 de quadros, com a luz do ambiente escolhido, e fecha o WebGL. A geração é fatiada entre os quadros do jogo,
 poucas poses por vez, começando pelas paradas; até elas saírem, ou se o aparelho não tiver WebGL, vale o desenho 2D (`render/character.ts`).
 
+## Vários celulares
+
+- `client/src/net/link.ts` liga os aparelhos: na página do Claude usa a sala (`room`) que ela oferece, com quem está
+  com a página aberta e a conta conectada; no desenvolvimento, abas do mesmo navegador (`?atraso=ms` simula a rede).
+- `net/party.ts` é a mesa (dono, vagas, início); `net/lobby.ts`, a tela de entrar. Quem criou decide e começa.
+- `shared/rede.ts` (`NetGame`): cada aparelho simula na hora com o próprio comando e adivinha o dos outros; quando o
+  comando verdadeiro chega, volta e refaz. O dono manda o estado de tempos em tempos. Gol e ponto só valem confirmados.
+- Celular calado por 5 s (15 s antes do primeiro sinal) vira computador. Se o dono sai, a mesa fecha.
+- `shared/mesa-discos.ts`: a mesa de discos tem um pedaço por celular, em qualquer posição e giro; o que encosta vira
+  passagem, o resto vira parede. `discos/montagem.ts` é o editor.
+- `tests/rede.test.ts` e `tests/mesa-discos.test.ts` jogam com 2 e 4 aparelhos, atraso e perda de mensagens.
+
 ## Discos
 
 `shared/discos.ts` (regras e bot) e `client/src/discos/` (Canvas 2D).
@@ -71,7 +84,10 @@ poucas poses por vez, começando pelas paradas; até elas saírem, ou se o apare
   e na defesa. Três toques perfeitos seguidos dão o ataque forte, que não pode ser bloqueado.
 - Gestos: tocar no anel (receber, levantar), segurar/arrastar/soltar (sacar, atacar; para baixo é largada),
   arrastar (correr), deslize rápido (mergulho; para a rede, devolve direto), tocar perto da rede (bloqueio).
-- Atletas provisórios em `volei/athlete.ts`, até chegarem os modelos de `docs/personagem-3d.md`.
+- Atletas provisórios até chegarem os modelos de `docs/personagem-3d.md`. `volei/formas.ts` descreve o corpo,
+  `volei/corpo.ts` esculpe e `npm run atletas` grava `volei/corpos.json` (rodar ao mudar as formas).
+  `volei/athlete.ts` anima com molas: poses, passada, pés no chão, olhar na bola.
+- A bola é um disco de frente para a câmera com a esfera calculada no shader: esfera comum estica na borda da tela.
 - Duas pessoas no mesmo aparelho usam a vista de cima, com a quadra inteira.
 
 ## Controles do paintball

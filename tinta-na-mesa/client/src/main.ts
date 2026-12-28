@@ -1,4 +1,6 @@
 import './base.css';
+import { connect } from './net/link';
+import { openTables } from './net/party';
 import { unlockAudio, SOUND } from './ui/audio';
 import { el, soundButton, type Mount } from './ui/kit';
 
@@ -12,7 +14,11 @@ const GAMES: { id: string; name: string; text: string; art: string; load: () => 
   {
     id: 'volei', name: 'Vôlei', text: 'Recepção, levantamento e ataque no tempo certo.',
     art: '<circle cx="78" cy="46" r="25"/><path d="M78 21c-9 14-7 32 6 49M54 40c15-7 32-5 47 7M61 64c3-16 14-29 32-39"/><path class="net" d="M0 96h130M0 108h130M0 120h130M14 90v40M36 90v40M58 90v40M80 90v40M102 90v40M124 90v40"/>',
-    load: () => import('./volei/game'),
+    load: async () => {
+      const [game, { loadBodies }] = await Promise.all([import('./volei/game'), import('./volei/athlete')]);
+      await loadBodies();
+      return game;
+    },
   },
   {
     id: 'discos', name: 'Discos', text: 'Efeito, mira e duas habilidades à sua escolha.',
@@ -27,6 +33,7 @@ const GAMES: { id: string; name: string; text: string; art: string; load: () => 
 ];
 
 let leave: (() => void) | null = null;
+let watching = 0;
 
 function menu() {
   leave?.();
@@ -38,10 +45,26 @@ function menu() {
     b.innerHTML = `<svg viewBox="0 0 130 130" aria-hidden="true">${g.art}</svg><span><strong>${g.name}</strong><small>${g.text}</small></span>`;
     return b;
   });
-  app.replaceChildren(el('div', { class: 'menu' }, el('div', { class: 'menu-top' }, el('h1', {}, 'Tinta na Mesa'), soundButton()), ...items));
+  // Outro celular já criou uma mesa: um toque entra nela.
+  const invite = el('button', { type: 'button', class: 'open-table', hidden: true });
+  app.replaceChildren(el('div', { class: 'menu' }, el('div', { class: 'menu-top' }, el('h1', {}, 'Tinta na Mesa'), soundButton()), invite, ...items));
+  void connect().then((link) => {
+    if (!link || !invite.isConnected) return;
+    const look = () => {
+      const t = openTables(link)[0];
+      invite.hidden = !t;
+      if (!t) return;
+      invite.textContent = `Entrar na mesa de ${GAMES.find((g) => g.id === t.game)!.name}`;
+      invite.onclick = () => { SOUND.click(); void open(t.game, t.id); };
+    };
+    look();
+    clearInterval(watching);
+    watching = window.setInterval(look, 500);
+  });
 }
 
-async function open(id: string) {
+async function open(id: string, table: string | null = null) {
+  clearInterval(watching);
   const game = GAMES.find((g) => g.id === id);
   if (!game) return menu();
   app.replaceChildren(el('p', { class: 'loading' }, 'Carregando…'));
@@ -49,7 +72,7 @@ async function open(id: string) {
   try {
     const { mount } = await game.load();
     app.replaceChildren();
-    leave = mount(app, menu);
+    leave = mount(app, menu, table);
   } catch (e) {
     console.error(e);
     app.replaceChildren(el('div', { class: 'loading' }, el('p', {}, 'O jogo não abriu. Verifique a internet e tente de novo.'),
