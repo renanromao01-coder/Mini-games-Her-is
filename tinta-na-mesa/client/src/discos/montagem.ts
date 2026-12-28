@@ -1,3 +1,4 @@
+import './discos.css';
 import { DiscTableShape, presets, type Seat } from '../../../shared/mesa-discos';
 import { SOUND } from '../ui/audio';
 import { el } from '../ui/kit';
@@ -19,9 +20,9 @@ export class SeatEditor {
   private box = [0, 0, 1, 1];
   private drag: { i: number; id: number; x: number; y: number; sx: number; sy: number; moved: boolean } | null = null;
 
-  constructor(private readonly width: number, private readonly height: number, private readonly gap: number, private readonly changed: () => void) {
+  constructor(private readonly width: number, private readonly height: number, private readonly gap: number, private readonly changed: () => void, edge = 'o gol') {
     this.node = el('div', { class: 'seat-editor' }, el('h3', {}, 'Como os celulares estão na mesa'), this.ready, this.map as unknown as HTMLElement,
-      el('p', {}, 'Arraste para mudar de lugar. Toque para girar. A faixa colorida é o gol, do lado de quem joga.'));
+      el('p', {}, `Arraste para mudar de lugar. Toque para girar. A faixa colorida é ${edge}, do lado de quem joga.`));
     this.map.addEventListener('pointerdown', (e) => {
       const i = Number((e.target as Element).closest('g')?.getAttribute('data-i') ?? -1);
       if (i < 0) return;

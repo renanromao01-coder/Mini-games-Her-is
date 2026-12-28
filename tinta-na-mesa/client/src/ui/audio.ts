@@ -108,6 +108,18 @@ export const SOUND = {
   },
   perfect: (step = 0) => [0, 4, 7].forEach((n, i) => tone('triangle', 660 * 2 ** ((n + step * 3) / 12), 660 * 2 ** ((n + step * 3) / 12), 0.2, 0.16, i * 0.045)),
   crowd: (power: number) => { noise(700, 1100, 1.4, 0.12 + power * 0.2, 0.6); noise(1500, 900, 1.1, 0.06 + power * 0.1, 0.8, 'bandpass', 0.12); },
+  // Não Deixa Cair: a batida sobe de tom conforme a bola esquenta.
+  thock: (heat: number, perfect: boolean) => {
+    tone('triangle', 320 + heat * 620, 130 + heat * 200, 0.1, 0.6);
+    noise(1500 + heat * 2600, 500, 0.06, 0.35 + heat * 0.3);
+    if (perfect) tone('sine', 1300 + heat * 900, 1500 + heat * 900, 0.16, 0.16, 0.01);
+  },
+  swish: () => noise(900, 2600, 0.1, 0.13, 1.2),
+  hop: () => tone('sine', 260, 560, 0.1, 0.16),
+  ghost: () => { tone('sine', 620, 240, 0.45, 0.2); tone('sine', 655, 250, 0.45, 0.16, 0.03); },
+  ice: () => { [2100, 2700, 3300].forEach((f, i) => tone('triangle', f, f * 0.8, 0.16, 0.1, i * 0.04)); noise(6200, 3000, 0.2, 0.15, 2); },
+  portal: () => { tone('sine', 480, 1700, 0.14, 0.2); tone('sine', 1500, 760, 0.16, 0.12, 0.08); },
+  tick: (left: number) => tone('square', left < 1.5 ? 1250 : 880, left < 1.5 ? 1200 : 860, 0.045, 0.1),
   // Paintball
   shot: (volume = 1) => { noise(1700, 320, 0.09, 0.38 * volume, 0.9); tone('square', 210, 80, 0.06, 0.16 * volume); },
   splat: () => { noise(900, 180, 0.13, 0.32, 0.8, 'lowpass'); tone('sine', 260, 90, 0.09, 0.2); },

@@ -1,4 +1,4 @@
-# Tinta na Mesa
+# Jogos Conectados (Tinta na Mesa)
 
 Jogos para celulares encostados na mesa, formando uma arena só: Vôlei, Discos e Paintball.
 Vôlei e Discos já jogam com cada pessoa no seu celular (até 4); o Paintball ainda roda em um aparelho só.
@@ -44,6 +44,16 @@ sempre a mesma cena: `/?jogo=paintball&mesa=5&semente=2026&luz=noite&sem=relevo,
 - `softFill` (sombras borradas) usa a sombra do canvas porque `ctx.filter` não existe no Safari.
 - A gota bônus só tem o desenho (`ScreenView.onEffect`): a regra vem na etapa 2 do jogo.
 - As cores dos jogadores são conferidas para daltonismo em `tests/palette.test.ts`.
+
+## Não Deixa Cair! (`rebate`)
+
+- Quadra vista de lado, uma por jogador (2 a 4). A gravidade puxa para o lado de quem joga, então no frente a frente a bola
+  sai pelo topo de uma tela e entra pelo topo da outra. A montagem é a mesma dos discos (`shared/mesa-discos.ts`).
+- Dois modos: `chao` (perde vida quem deixa cair) e `queimada` (a bola quica em tudo; perde vida quem leva bolada).
+- `shared/rebate.ts`: regras, poderes e computador. O voo tem sempre o mesmo desenho e só acelera (`game.pace`).
+  `arrival` é o tempo até a bola encostar no corpo, a hora certa de bater. `nudge` e `rescue` soltam bola presa.
+- `client/src/rebate/`: `draw.ts` (quadras em 2D, bonecos em three.js, efeitos em 2D por cima), `thumbs.ts` (dois polegares), `game.ts`.
+- 13 poderes. "Troca de Lugar", do documento original, ficou fora: aqui cada celular é a quadra de uma pessoa.
 
 ## Personagem 3D
 

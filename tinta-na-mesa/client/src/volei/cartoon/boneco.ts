@@ -124,11 +124,12 @@ export class ToonAthlete {
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
 
-  constructor(id: number) {
+  /** `size` fixa o tamanho; sem ele vale a altura do atleta no vôlei. */
+  constructor(id: number, size?: number) {
     const look = LOOKS[id];
     this.rise = VOLEI.dive.time + VOLEI.dive.recover * TRAITS[id].dive.recover * 0.5;
     // Diferença de altura exagerada, para se ver de longe quem é quem.
-    this.size = 1.1 * TRAITS[id].height ** 1.7;
+    this.size = size ?? 1.1 * TRAITS[id].height ** 1.7;
     const { bones } = this;
     for (const [i, b] of bones.entries()) (i >= O.eyes ? bones[O.head] : this.rig).add(b);
     bones[O.eyes].position.y = -0.02;

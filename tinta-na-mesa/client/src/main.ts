@@ -1,4 +1,5 @@
 import './base.css';
+import logo from './ui/logo.svg?raw';
 import { connect } from './net/link';
 import { openTables } from './net/party';
 import { unlockAudio, SOUND } from './ui/audio';
@@ -19,6 +20,11 @@ const GAMES: { id: string; name: string; text: string; art: string; load: () => 
       await loadBodies();
       return game;
     },
+  },
+  {
+    id: 'rebate', name: 'Não Deixa Cair!', text: 'Pule, mire e rebata. A bola só acelera.',
+    art: '<circle cx="86" cy="42" r="20"/><path d="M70 30c10 4 18 14 20 31M102 54c-9-5-15-15-16-31"/><path d="M62 58L34 84M56 44L36 58M74 70L56 92"/><path class="net" d="M0 112h130M22 112v18M66 112v18M108 112v18"/>',
+    load: () => import('./rebate/game'),
   },
   {
     id: 'discos', name: 'Discos', text: 'Efeito, mira e duas habilidades à sua escolha.',
@@ -47,7 +53,9 @@ function menu() {
   });
   // Outro celular já criou uma mesa: um toque entra nela.
   const invite = el('button', { type: 'button', class: 'open-table', hidden: true });
-  app.replaceChildren(el('div', { class: 'menu' }, el('div', { class: 'menu-top' }, el('h1', {}, 'Tinta na Mesa'), soundButton()), invite, ...items));
+  const mark = el('div', { class: 'mark', ariaHidden: 'true' });
+  mark.innerHTML = logo;
+  app.replaceChildren(el('div', { class: 'menu' }, el('div', { class: 'menu-top' }, mark, el('h1', {}, 'Jogos', el('br'), el('span', {}, 'Conectados')), soundButton()), invite, ...items));
   void connect().then((link) => {
     if (!link || !invite.isConnected) return;
     const look = () => {

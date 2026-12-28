@@ -1,4 +1,7 @@
-# Tinta na Mesa: regras para o Claude
+# Jogos Conectados: regras para o Claude
+
+Nome do site escolhido pelo Renan em 28/12/2026 (antes, Tinta na Mesa; a pasta e o repositório ficaram com o nome antigo).
+Logo em `client/src/ui/logo.svg`; o ícone da aba está em `client/index.html`.
 
 Estado das etapas e arquitetura: `README.md`. Especificação: `docs/especificacao.md`.
 
@@ -31,10 +34,12 @@ Feita em etapas, uma técnica por vez.
 7. **Em cada etapa:** implementar só a técnica pedida, rodar o build, dizer o que abrir no simulador para
    comparar antes/depois na mesma cena (mesma semente de mapa) e aguardar o "próximo" dele antes de seguir.
 
-## Os três jogos
+## Os quatro jogos
 
 - `client/index.html` + `main.ts` são o menu; cada jogo exporta `mount(root, sair)` e devolve como desmontar.
 - Regras em `shared/`, sem DOM e com semente: na rede cada aparelho refaz a simulação, então nada de `Math.random` nem relógio ali.
 - Mudou o estado de um jogo? Atualizar `save/load` e o `*-rede.ts` dele.
+- "Não Deixa Cair!" (`rebate`) usa o boneco cartoon do vôlei e a mesa dos discos: mexer num deles pede conferir o outro.
+- Vôlei: ele gostou dos dois visuais (cartoon e realista); manter os dois, com as mesmas regras.
 - Prioridade no vôlei é a jogabilidade. Discos: dinâmico, com sensação de velocidade e bons sons.
 - Sons são sintetizados em `ui/audio.ts`; sem arquivos.

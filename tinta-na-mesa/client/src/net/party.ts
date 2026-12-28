@@ -1,7 +1,8 @@
 import type { NetMessage } from '../../../shared/rede';
 import type { Link } from './link';
 
-export type GameId = 'volei' | 'discos';
+export type GameId = 'volei' | 'discos' | 'rebate';
+const GAMES: readonly string[] = ['volei', 'discos', 'rebate'] satisfies GameId[];
 /** O que o dono da mesa anuncia quando a partida começa; igual para todos. */
 export interface Start<O, P> { n: number; seed: number; seats: string[]; picks: P[]; options: O }
 
@@ -21,7 +22,7 @@ export function openTables(link: Link): { id: string; game: GameId; size: number
   const peers = link.peers();
   return peers.flatMap((p) => {
     const m = (p.data as Shared<unknown, unknown>).mesa;
-    if (!m?.dono || typeof m.id !== 'string' || (m.jogo !== 'volei' && m.jogo !== 'discos') || p.id === link.me) return [];
+    if (!m?.dono || typeof m.id !== 'string' || !GAMES.includes(m.jogo) || p.id === link.me) return [];
     return [{ id: m.id, game: m.jogo, size: peers.filter((q) => (q.data as Shared<unknown, unknown>).mesa?.id === m.id).length }];
   });
 }

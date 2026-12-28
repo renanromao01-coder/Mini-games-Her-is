@@ -97,5 +97,5 @@ Pensado para celular, em retrato. Priorizar simplicidade e estabilidade.
 - Branch de trabalho: `claude/focused-brown-13oppv` (a `main` ainda está vazia).
 
 ## Outro projeto neste repositório: Tinta na Mesa
-- `tinta-na-mesa/`: shooter de tinta multitelas, independente do arcade (package.json, testes e build próprios).
+- `tinta-na-mesa/`: site "Jogos Conectados" (vôlei, Não Deixa Cair!, discos e paintball em celulares lado a lado), independente do arcade (package.json, testes e build próprios).
   Ler `tinta-na-mesa/README.md` (estado das etapas) e `tinta-na-mesa/docs/especificacao.md` antes de mexer.
