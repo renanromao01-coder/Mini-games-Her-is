@@ -28,6 +28,8 @@ npm run build    # confere os tipos e gera dist/
   sempre cada um no seu celular (decisão do Renan): no 2 contra 2 são 4 celulares, dois de cada lado da
   rede. Demais regras ainda por definir com ele. Sugestão do Claude: mostrar a altura da bola
   pelo tamanho dela e pela sombra no chão.
+  - Inspiração escolhida por ele: vôlei do Nintendo Switch Sports. Ideia central a aproveitar: acertar o tempo de
+    recepção, levantamento e ataque em sequência deixa o ataque mais forte.
   - *A avaliar se vale a pena:* botão de trocar de lado no 2 contra 2, que inverte a posição do seu personagem
     com a do aliado para alcançar uma bola do outro lado. Uso limitado; o Renan teme que cause confusão.
     Opinião do Claude: testar só depois do vôlei básico; recarga por dupla, aviso visual forte nos dois
