@@ -27,8 +27,8 @@ Projeto em pausa desde 28/12/2026, a pedido dele.
   `docs/especificacao.md`): o disco desliza de uma tela para a outra como se as molduras não existissem.
   Regras ainda por definir com ele.
 - **Modo de vôlei**, com efeito 3D: a junção entre os aparelhos é a rede. Pode ser 1 contra 1 ou 2 contra 2,
-  com cada um no seu lado do campo. A definir: no 2 contra 2, se a dupla divide um celular ou se são
-  4 celulares, dois de cada lado da rede. Demais regras ainda por definir com ele. Sugestão do Claude: mostrar a altura da bola
+  sempre cada um no seu celular (decisão do Renan): no 2 contra 2 são 4 celulares, dois de cada lado da
+  rede. Demais regras ainda por definir com ele. Sugestão do Claude: mostrar a altura da bola
   pelo tamanho dela e pela sombra no chão.
 - **Celular que sai do lugar:** detectar pelo sensor de movimento, pausar para todos e reposicionar.
 - **Antes de seguir:** testar com 2 celulares reais (conforto, alinhamento, quanto escorregam).
