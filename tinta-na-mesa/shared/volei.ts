@@ -29,6 +29,13 @@ export const VOLEI = {
   slowmo: 0.5,
   /** Entre aparelhos a bola chega atrasada: quem defende um ataque ganha este ritmo mais lento. */
   relief: 0.6,
+  /** Segurar carrega: segundos até encher, e quanto o ataque cheio fica mais rápido. */
+  charge: { attack: 0.7, block: 0.6, speed: 0.2 },
+  /**
+   * Bloqueio: zona perto da rede, instante ideal de soltar (antes do toque do rival), tempo de voo em que as mãos
+   * estão no alto, e folga. Três méritos somam força: estar na frente da bola, saltar na hora e estar carregado.
+   */
+  guard: { half: 0.56, center: 0.34, zone: 1.8, lead: 0.25, top: 0.32, slack: 0.13, slowmo: 0.65 },
   tapSec: 0.2,
   pause: { point: 2.3 },
 } as const;
@@ -73,6 +80,8 @@ export interface Athlete {
   /** Dedo já apertado (ou toque rápido) à espera da hora de saltar. */
   hop: 'segura' | 'auto' | null;
   diveX: number; diveY: number;
+  /** Força guardada enquanto segura, de 0 a 1. */
+  charge: number;
   stats: { points: number; perfects: number; digs: number; blocks: number };
 }
 
@@ -107,7 +116,8 @@ export type VolleyEvent =
   | { type: 'jump'; player: number; block: boolean }
   | { type: 'dive'; player: number }
   | { type: 'toss'; player: number }
-  | { type: 'block'; player: number; clean: boolean; x: number; z: number }
+  | { type: 'block'; player: number; clean: boolean; super: boolean; off: number; x: number; z: number }
+  | { type: 'full'; player: number }
   | { type: 'net'; x: number; z: number }
   | { type: 'ground'; x: number; y: number; out: boolean; speed: number }
   | { type: 'point'; side: 0 | 1; reason: 'chao' | 'fora' | 'rede' | 'bloqueio' | 'ponto-de-saque'; by: number }
@@ -178,7 +188,7 @@ export class VolleyWorld {
         this.players.push({
           id, side, lane, human, x: 0, y: 0, z: 0, prevX: 0, prevY: 0, prevZ: 0, vx: 0, vy: 0, vz: 0,
           pose: 'livre', poseT: 0, aimX: 0, aimY: 0, assist: human ? this.help.assist : 1, react: human ? this.help.react : 0.12,
-          press: null, request: null, manual: false, hop: null, diveX: 0, diveY: 0,
+          press: null, request: null, manual: false, hop: null, diveX: 0, diveY: 0, charge: 0,
           stats: { points: 0, perfects: 0, digs: 0, blocks: 0 },
         });
       }
@@ -197,6 +207,8 @@ export class VolleyWorld {
     const p = this.plan && this.players[this.plan.player];
     const aiming = p?.human && p.pose === 'salto' && !p.request?.auto && this.plan!.kind === 'ataque';
     if (aiming) return V.slowmo;
+    // Quem está armando o bloqueio também ganha um respiro para ler o ataque.
+    if (this.plan?.kind === 'ataque' && this.timeLeft < 0.5 && this.players.some((o) => o.human && o.press && this.guarding(o))) return V.guard.slowmo;
     const digging = this.relief && p?.human && this.plan!.kind === 'manchete' && this.phase === 'jogo' && !this.fromServe && this.ball.hot > 6;
     return digging ? V.relief : 1;
   }
@@ -241,6 +253,7 @@ export class VolleyWorld {
         if (p.hop === 'auto') p.request = { clock: this.clock, swipe: null, auto: true };
         p.hop = null;
       }
+      this.gather(p, dt);
       this.move(p, inputs[i] ?? VOLLEY_IDLE, dt);
     });
     if (this.phase === 'saque' && ball.inHand) this.holdBall(inputs);
@@ -297,6 +310,26 @@ export class VolleyWorld {
     }
   }
 
+  /** Na zona da rede, com o rival armando a jogada: segurar carrega o bloqueio. */
+  guarding(p: Athlete) {
+    return this.phase === 'jogo' && !!this.plan && this.side !== p.side && this.touches > 0 && Math.abs(p.y) < V.guard.zone && p.pose === 'livre';
+  }
+
+  /** Onde o bloqueio encaixa: na frente do atacante, um passo para o lado que o dedo aponta. */
+  private wallSpot(dx: number) {
+    return this.plan!.x + clamp(dx, -1, 1) * 0.45;
+  }
+
+  private gather(p: Athlete, dt: number) {
+    const attack = p.hop === 'segura' || (p.pose === 'salto' && p.press?.mode === 'ataque' && !p.request);
+    const block = p.press?.mode === 'campo' && this.guarding(p);
+    if (attack || block) {
+      const was = p.charge;
+      p.charge = Math.min(1, was + dt / (attack ? V.charge.attack : V.charge.block));
+      if (was < 1 && p.charge === 1) this.events.push({ type: 'full', player: p.id });
+    } else if (p.pose === 'livre' && !p.hop) p.charge = 0;
+  }
+
   private setAim(p: Athlete, input: VolleyInput) {
     p.aimX = clamp(input.dx, -1, 1);
     p.aimY = clamp(input.dy * attackDir(p.side), -1, 1);
@@ -341,6 +374,7 @@ export class VolleyWorld {
     else if (quick && drag >= 0.55) this.flick(p, press.clock, input.dx, input.dy);
     else {
       // Soltar o dedo na hora certa também toca na bola, sem precisar levantar e tocar de novo.
+      if (this.guarding(p) && this.plan!.kind === 'ataque' && this.timeLeft < 0.75) return this.jump(p, true);
       const left = this.myTime(p, this.clock);
       if (Math.abs(left) <= V.window.good * this.help.window) this.hitOrBlock(p, this.clock, null);
     }
@@ -357,7 +391,7 @@ export class VolleyWorld {
       if (!p.request && p.pose !== 'mergulho') p.request = { clock, swipe, auto: false };
       return;
     }
-    if (this.phase === 'jogo' && this.side !== p.side && Math.abs(p.y) < 1.8 && p.pose === 'livre') this.jump(p, true);
+    if (this.phase === 'jogo' && this.side !== p.side && Math.abs(p.y) < V.guard.zone && p.pose === 'livre') this.jump(p, true);
   }
 
   private flick(p: Athlete, clock: number, dx: number, dy: number) {
@@ -441,6 +475,9 @@ export class VolleyWorld {
     if (this.phase === 'saque' && this.server === p.id) return to(this.laneCenter(p), back * (V.depth + 0.45), 1);
     if (this.phase === 'ponto' || this.phase === 'fim') return { x: 0, y: 0 };
 
+    // Saltou para bloquear: sobe reto, sem escorregar de volta para a base.
+    if (p.pose === 'bloqueio') return { x: 0, y: 0 };
+
     const { plan } = this;
     const mine = plan?.player === p.id && this.phase === 'jogo';
     const spot = mine ? { x: plan.x, y: plan.y + back * (plan.kind === 'ataque' ? 0.32 : 0.25) } : null;
@@ -452,6 +489,11 @@ export class VolleyWorld {
       p.manual = true;
       const speed = V.player.speed * this.traits[p.id].speed * Math.min(1, 0.35 + drag * 0.75);
       const v = { x: (input.dx / drag) * speed, y: (input.dy / drag) * speed };
+      if (this.guarding(p) && plan!.kind === 'ataque') {
+        // Na rede, o dedo escolhe o lado e o corpo encaixa sozinho na frente do atacante.
+        v.x *= 0.75;
+        if (Math.abs(plan!.x - p.x) < 1.3) v.x = (this.wallSpot(input.dx) - p.x) * 7;
+      }
       if (spot && Math.hypot(spot.x - p.x, spot.y - p.y) < 0.9) {
         v.x += (spot.x - p.x) * 5;
         v.y += (spot.y - p.y) * 5;
@@ -466,6 +508,7 @@ export class VolleyWorld {
       // Companheiro de quem toca: já vai para onde a bola seguinte deve ir.
       return this.touches === 0 ? to(this.laneCenter(p), back * 2, 0.8) : to(this.laneCenter(p), back * 3, 0.8);
     }
+    if (p.press && this.guarding(p) && plan!.kind === 'ataque' && Math.abs(plan!.x - p.x) < 1.8) return to(plan!.x, back * 0.6, 0.6);
     if (p.manual) return { x: 0, y: 0 };
     const b = this.base(p);
     return to(b.x, b.y, 0.75);
@@ -488,6 +531,7 @@ export class VolleyWorld {
     Object.assign(this.ball, { inHand: true, power: false, hot: 0, aura: 0, vx: 0, vy: 0, vz: 0, g: V.gravity });
     for (const p of this.players) {
       p.request = p.press = p.hop = null;
+      p.charge = 0;
       p.manual = false;
       p.z = p.vz = 0;
       this.setPose(p, 'livre');
@@ -548,8 +592,14 @@ export class VolleyWorld {
         if (p.side !== to || p.pose !== 'bloqueio' || p.z < 0.12 || Math.abs(p.y) > 1.5) continue;
         const off = ball.x - p.x;
         const t = this.traits[p.id];
-        if (Math.abs(off) > 0.68 * t.block || ball.z > V.jump.reach + 0.14 + t.blockHigh * 0.3 + p.z || ball.z < 1.7 || ball.power) continue;
-        return this.blocked(p, off);
+        if (Math.abs(off) > V.guard.half * t.block || ball.z > V.jump.reach + 0.14 + t.blockHigh * 0.3 + p.z || ball.z < 1.7) continue;
+        const foe = this.players[this.lastPlayer];
+        const late = p.poseT - V.guard.top;
+        const force = Number(Math.abs(off) < V.guard.center * t.block) + Number(Math.abs(late) < V.guard.slack) + Number(p.charge >= 0.75);
+        // O ataque roxo só para num bloqueio completo.
+        if (ball.power && (force < 3 || p.charge < 1)) continue;
+        const hard = foe.pose === 'ataque' && foe.charge >= 0.8 ? 1 : 0;
+        return this.blocked(p, force === 3 && p.charge === 1 ? 'super' : force - hard >= 2 ? 'limpo' : 'raspou', late);
       }
     }
     if (ball.z < V.netHeight - 0.02) {
@@ -565,27 +615,28 @@ export class VolleyWorld {
     }
   }
 
-  private blocked(p: Athlete, off: number) {
+  private blocked(p: Athlete, how: 'super' | 'limpo' | 'raspou', late: number) {
     const { ball } = this;
-    const clean = Math.abs(off) < 0.46 * this.traits[p.id].block;
+    const clean = how !== 'raspou';
     p.stats.blocks++;
     this.lastSide = p.side;
     this.lastPlayer = p.id;
-    this.events.push({ type: 'block', player: p.id, clean, x: ball.x, z: ball.z });
+    this.events.push({ type: 'block', player: p.id, clean, super: how === 'super', off: late, x: ball.x, z: ball.z });
+    ball.power = false;
     this.touches = this.chain = 0;
     ball.y = attackDir(p.side) * 0.1 * (clean ? 1 : -1);
     const spread = (this.rng() - 0.5) * 2;
     if (clean) {
       // Volta para quem atacou, rápida e curta.
       this.side = (1 - p.side) as 0 | 1;
-      this.launch(clamp(ball.x + spread * 1.4, -this.width / 2 + 0.3, this.width / 2 - 0.3), attackDir(p.side) * (1.4 + this.rng() * 2.2), 0, 0.62);
+      this.launch(clamp(ball.x + spread * 1.4, -this.width / 2 + 0.3, this.width / 2 - 0.3), attackDir(p.side) * (1.4 + this.rng() * 2.2), 0, how === 'super' ? 0.46 : 0.62);
     } else {
       // Pegou na ponta dos dedos: sobe no próprio campo e o rali continua.
       this.side = p.side;
       this.lob(clamp(ball.x + spread * 1.2, -this.width / 2 + 0.4, this.width / 2 - 0.4), -attackDir(p.side) * (2.5 + this.rng() * 2.5), V.contact.manchete, 4);
     }
     ball.hot = clean ? 9 : 0;
-    ball.aura = clean ? 2 : 1;
+    ball.aura = how === 'super' ? 3 : clean ? 2 : 1;
     this.makePlan();
   }
 
@@ -712,7 +763,11 @@ export class VolleyWorld {
       p.stats.perfects++;
     } else this.chain = 0;
     ball.aura = grade === 'perfeito' ? 2 : grade === 'bom' ? 1 : 0;
-    if (kind === 'manchete' && ball.hot > 10) p.stats.digs++;
+    if (kind === 'manchete' && ball.hot > 10) {
+      p.stats.digs++;
+      // Pancada segura: o corpo é empurrado para trás.
+      p.vy = -attackDir(p.side) * Math.min(4, ball.hot * 0.2);
+    }
     this.lastSide = p.side;
     this.lastPlayer = p.id;
     this.fromServe = kind === 'saque';
@@ -809,7 +864,7 @@ export class VolleyWorld {
       this.lob(to.x + s.x * 0.6, to.y + s.y * 0.6, 0, Math.max(ball.z + 0.35, V.netHeight + 0.7));
       ball.hot = 3;
     } else {
-      const speed = (power ? V.spike.forte : V.spike[grade]) * this.traits[p.id].power;
+      const speed = (power ? V.spike.forte : V.spike[grade]) * this.traits[p.id].power * (1 + V.charge.speed * p.charge);
       this.drive(to.x + s.x, to.y + s.y, speed, 0.16);
       ball.hot = speed;
     }
@@ -864,6 +919,7 @@ export class VolleyWorld {
     this.phase = 'ponto';
     for (const p of this.players) {
       p.request = p.press = p.hop = null;
+      p.charge = 0;
       if (p.z === 0) this.setPose(p, p.side === side ? 'festa' : 'triste');
     }
     this.side = side;
@@ -897,6 +953,11 @@ export class VolleyBot {
   private release = 0;
   private aim = { x: 0, y: 0 };
   private wantsBlock = false;
+  private holding = false;
+  /** Quanto antes do salto ele começa a segurar, para carregar. */
+  private early = 0;
+  /** Lado que ele aposta no bloqueio. */
+  private guess = 0;
   private diving = false;
   private pressing = false;
   private wait = 1;
@@ -942,14 +1003,17 @@ export class VolleyBot {
       this.seen = plan.made;
       this.at = this.noise();
       this.release = this.noise() * 0.8;
+      this.early = this.rng() * this.p.smart * 0.5;
+      this.holding = false;
+      this.guess = Math.round((this.rng() - 0.5) * 2.6);
       this.diving = this.rng() < this.p.smart;
       this.wantsBlock = plan.kind === 'ataque' && w.players[plan.player].side !== me.side
-        && this.rng() < this.p.block * (w.format === 1 ? 0.45 : 1.5) * w.traits[this.id].block && this.nearest(w, me, plan.x);
+        && this.rng() < this.p.block * (w.format === 1 ? 0.45 : 1.1) * w.traits[this.id].block && this.nearest(w, me, plan.x);
     }
     if (plan.player === this.id) {
       const left = w.timeLeft;
       if (plan.kind === 'ataque') {
-        if (left > V.jumpLead + this.at * 0.5) return out;
+        if (left > V.jumpLead + this.at * 0.5 + this.early) return out;
         this.pickAim(w, me, false);
         this.pressing = true;
         return { ...out, down: true, held: true };
@@ -969,12 +1033,16 @@ export class VolleyBot {
     if (this.wantsBlock) {
       const dx = plan.x - me.x;
       const dy = -f * 0.62 - me.y;
-      if (w.timeLeft < 0.05 + this.at * 0.6) {
+      if (w.timeLeft < V.guard.lead + this.at * 0.6) {
         this.wantsBlock = false;
-        return { ...out, tap: true };
+        return this.holding ? { ...out, up: true } : { ...out, tap: true };
       }
-      const d = Math.hypot(dx, dy);
-      if (d > 0.15) return { ...out, held: true, dx: dx / Math.max(1, d), dy: dy / Math.max(1, d) };
+      const d = Math.max(1, Math.hypot(dx, dy));
+      // Já na frente do atacante, aposta num lado.
+      const close = Math.abs(dx) < 0.9 && Math.abs(dy) < 0.6;
+      const move = { ...out, held: true, down: !this.holding, dx: close ? this.guess : dx / d, dy: dy / d };
+      this.holding = true;
+      return move;
     }
     return out;
   }
@@ -993,7 +1061,10 @@ export class VolleyBot {
       const t = w.aimTarget(me);
       let room = Infinity;
       for (const p of w.players) if (p.side !== me.side) room = Math.min(room, Math.hypot(p.x - t.x, p.y - t.y));
-      const value = room * this.p.smart + this.rng() * 2.6 * (1.2 - this.p.smart);
+      // Desvia de quem está na rede.
+      const cross = me.x + ((t.x - me.x) * Math.abs(me.y)) / (Math.abs(me.y) + Math.abs(t.y));
+      const wall = !serve && a.y > -0.55 && w.players.some((p) => p.side !== me.side && Math.abs(p.y) < 1.2 && Math.abs(p.x - cross) < V.guard.half * w.traits[p.id].block);
+      const value = (wall ? room * 0.45 : room) * this.p.smart + this.rng() * 2.6 * (1.2 - this.p.smart);
       if (value > best) {
         best = value;
         this.aim = { x: a.x, y: clamp(a.y, -1, 1) };

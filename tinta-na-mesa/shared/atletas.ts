@@ -25,7 +25,7 @@ export const TRAITS: readonly Traits[] = [
   { height: 1.05, speed: 1, power: 1.14, block: 1, blockHigh: 0, dive: { speed: 1, reach: 0.95, recover: 1.15 }, timing: 1, stray: 1.15 },
   { height: 0.92, speed: 1.12, power: 0.92, block: 0.78, blockHigh: -0.1, dive: { speed: 1.12, reach: 1.22, recover: 0.55 }, timing: 1, stray: 0.9 },
   { height: 0.99, speed: 1.02, power: 0.96, block: 0.95, blockHigh: 0, dive: { speed: 1, reach: 1, recover: 0.95 }, timing: 1.14, stray: 0.55 },
-  { height: 1.11, speed: 0.95, power: 1.03, block: 1.36, blockHigh: 0.16, dive: { speed: 0.95, reach: 1, recover: 1.3 }, timing: 1, stray: 1.05 },
+  { height: 1.11, speed: 0.93, power: 1, block: 1.16, blockHigh: 0.1, dive: { speed: 0.95, reach: 1, recover: 1.3 }, timing: 1, stray: 1.05 },
 ];
 
 /** Notas de 1 a 5 para a tela de escolha. */

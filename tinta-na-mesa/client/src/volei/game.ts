@@ -9,7 +9,8 @@ import { load, save, SOUND, vibrate } from '../ui/audio';
 import { backButton, choices, el, loop, soundButton, type Mount } from '../ui/kit';
 import { RATINGS } from '../../../shared/atletas';
 import { LOOKS } from './athlete';
-import { VolleyScene } from './scene';
+import { JUICE } from './cartoon/config';
+import { VolleyScene, type Art } from './scene';
 
 /** Dedos de um jogador: o primeiro arrasta e bate, o segundo só bate. */
 class Pad {
@@ -68,11 +69,12 @@ class Pad {
   }
 }
 
-const HINTS: Record<TouchKind, string> = {
+const HINTS: Record<TouchKind | 'bloqueio', string> = {
+  bloqueio: 'Segure para carregar o bloqueio e solte quando o anel fechar',
   saque: 'Segure para lançar, arraste para mirar e solte quando o anel fechar',
   manchete: 'Toque quando o anel fechar na bola',
   levantamento: 'Toque no anel de novo. Deslize para o lado e escolha onde levantar',
-  ataque: 'Segure para saltar, arraste para mirar e solte no anel',
+  ataque: 'Segure já para carregar, arraste para mirar e solte no anel',
 };
 const LEARN = 3;
 
@@ -85,8 +87,17 @@ const placesFor = (format: Format, teams: Teams, count: number) =>
 export const mount: Mount = (root, exit, join = null) => {
   const stage = el('div', { class: 'stage volei-stage' });
   root.append(stage);
-  const scene = new VolleyScene();
-  stage.append(scene.canvas);
+  const art = choices({ label: 'Visual', store: 'volei.visual', initial: ['cartoon'], options: [{ id: 'cartoon', name: 'Cartoon' }, { id: 'real', name: 'Realista' }] });
+  const table = el('div', { class: 'table' });
+  stage.append(table);
+  const dress = () => {
+    const kind = art.value()[0] as Art;
+    const made = new VolleyScene(kind);
+    table.replaceChildren(made.canvas);
+    stage.classList.toggle('cartoon', kind === 'cartoon');
+    return made;
+  };
+  let scene = dress();
 
   let world: VolleyWorld | null = null;
   let bots: (VolleyBot | null)[] = [];
@@ -150,14 +161,14 @@ export const mount: Mount = (root, exit, join = null) => {
   mine.addEventListener('click', () => lobby.refresh());
   const howto = el('ul', { class: 'howto' },
     el('li', {}, el('b', {}, 'Receber e levantar: '), 'toque quando o anel fechar na bola.'),
-    el('li', {}, el('b', {}, 'Atacar: '), 'segure para saltar, arraste para mirar, solte no anel. Para baixo é largada.'),
+    el('li', {}, el('b', {}, 'Atacar: '), 'segure cedo para carregar, arraste para mirar, solte no anel. Para baixo é largada.'),
     el('li', {}, el('b', {}, 'Correr: '), 'arraste. Um deslize rápido até a bola é mergulho.'),
-    el('li', {}, el('b', {}, 'Bloquear: '), 'chegue perto da rede e toque na hora do ataque.'),
+    el('li', {}, el('b', {}, 'Bloquear: '), 'arraste até a rede e segure para carregar. Solte quando o anel fechar. Na frente da bola, na hora certa e carregado, vira paredão.'),
     el('li', {}, el('b', {}, 'Ataque forte: '), 'três toques perfeitos seguidos. A bola fica dourada no toque perfeito e roxa no ataque forte.'));
   const play = el('button', { type: 'button', class: 'main-btn', onclick: () => start() }, 'Jogar');
   const setup = el('div', { class: 'panel' }, el('div', {},
     el('div', { class: 'panel-head' }, backButton(exit), el('h2', {}, 'Vôlei'), soundButton()),
-    where.node, format.node, rival.node, lobby.node, who.node, howto, play));
+    where.node, format.node, rival.node, lobby.node, who.node, art.node, howto, play));
   const syncWhere = () => {
     const many = where.value()[0] === 'varios';
     lobby.node.hidden = !many;
@@ -167,11 +178,18 @@ export const mount: Mount = (root, exit, join = null) => {
       mine.append(who.node);
     } else {
       rival.node.before(format.node);
-      howto.before(who.node);
+      art.node.before(who.node);
       if (lobby.party) lobby.leave();
     }
     syncHost();
   };
+  art.node.addEventListener('click', () => {
+    if (art.value()[0] === scene.art) return;
+    scene.dispose();
+    scene = dress();
+    scene.resize(stage.clientWidth, stage.clientHeight);
+    scene.setup(demo.w, [0, 1, 2, 3], 'atras');
+  });
   where.node.addEventListener('click', syncWhere);
   if (join) where.node.querySelectorAll('button')[1].click();
   syncWhere();
@@ -268,14 +286,22 @@ export const mount: Mount = (root, exit, join = null) => {
   }
 
   const colorOf = (side: number) => LOOKS[looks[side * world!.format]].jersey;
-  function showScore() {
+  function showScore(scored = -1) {
     // O próprio time fica sempre à esquerda.
     const own = world!.players[me].side;
     score.replaceChildren(...[own, 1 - own].map((s) => {
-      const b = el('b', { class: world!.side === s ? 'serving' : '' }, String(world!.score[s]));
+      const b = el('b', { class: `${world!.side === s ? 'serving' : ''}${s === scored ? ' up' : ''}` }, String(world!.score[s]));
       b.style.setProperty('--c', colorOf(s));
       return b;
     }));
+  }
+
+  const cartoon = () => scene.art === 'cartoon';
+  /** Linhas de velocidade em volta da tela no ataque forte. */
+  function rush() {
+    const r = el('div', { class: 'rush' });
+    setTimeout(() => r.remove(), 420);
+    table.after(r);
   }
 
   function pop(text: string, color = '#fff') {
@@ -323,10 +349,12 @@ export const mount: Mount = (root, exit, join = null) => {
         else if (kind === 'levantamento') SOUND.set();
         else if (kind === 'saque') SOUND.spike(0.3);
         if (e.grade === 'perfeito') scene.burst(e.x, e.y, e.z, 2);
+        scene.impact(e.x, e.y, e.z, e.grade === 'perfeito' ? 2 : 1, e.grade === 'perfeito' ? 0.5 : 0.2);
+        if (cartoon() && e.grade === 'perfeito' && kind !== 'ataque') freeze = JUICE.stop.bom;
         if (!human(e.player)) break;
         if (e.grade === 'perfeito') SOUND.perfect(Math.min(3, e.chain));
         vibrate(e.grade === 'perfeito' ? 22 : 10);
-        const text = e.grade === 'perfeito' ? 'Perfeito' : e.grade === 'bom' ? 'Bom' : e.off > 0 ? 'Cedo' : 'Tarde';
+        const text = e.grade === 'perfeito' ? (cartoon() && e.chain > 1 ? `x${Math.min(3, e.chain)}` : 'Perfeito') : e.grade === 'bom' ? 'Bom' : e.off > 0 ? 'Cedo' : 'Tarde';
         float(text, e.grade, e.x, e.y, e.z + 0.35);
         if (e.grade !== 'fraco' && (learned[kind] ?? 0) < LEARN) {
           learned[kind] = (learned[kind] ?? 0) + 1;
@@ -338,6 +366,11 @@ export const mount: Mount = (root, exit, join = null) => {
         if (e.tip) { SOUND.set(); if (human(e.player)) pop('Largada'); break; }
         SOUND.spike(e.power ? 1 : e.grade === 'perfeito' ? 0.7 : 0.3);
         freeze = e.power ? 0.13 : e.grade === 'perfeito' ? 0.06 : 0.02;
+        if (cartoon()) {
+          freeze = e.power ? JUICE.stop.forte : JUICE.stop[e.grade === 'perfeito' ? 'perfeito' : 'bom'];
+          scene.impact(w.ball.x, w.ball.y, w.ball.z, e.power ? 3 : e.grade === 'perfeito' ? 2 : 1, e.power ? 1 : e.grade === 'perfeito' ? 0.7 : 0.4);
+          if (e.power) rush();
+        }
         scene.shake(e.power ? 0.3 : e.grade === 'perfeito' ? 0.13 : 0.05);
         scene.punch(e.power ? 1 : 0.35);
         if (e.power) { SOUND.cannon(); slow = 0.28; scene.burst(w.ball.x, w.ball.y, w.ball.z, 3); pop('Ataque forte!', '#c77bff'); }
@@ -346,6 +379,7 @@ export const mount: Mount = (root, exit, join = null) => {
       case 'jump': {
         const p = w.players[e.player];
         scene.puff(p.x, p.y, 10, 0.8);
+        scene.leap(p.x, p.y, 0.7);
         break;
       }
       case 'dive': {
@@ -354,13 +388,33 @@ export const mount: Mount = (root, exit, join = null) => {
         SOUND.sand();
         break;
       }
+      case 'full':
+        if (human(e.player)) { SOUND.ready(); vibrate(14); }
+        break;
       case 'toss': SOUND.click(); break;
       case 'block':
         SOUND.block();
         scene.shake(0.2);
         freeze = 0.07;
-        pop(e.clean ? 'Bloqueio!' : 'Resvalou', colorOf(w.players[e.player].side));
-        if (human(e.player)) vibrate(45);
+        scene.impact(e.x, 0, e.z, e.clean ? 2 : 1, e.clean ? 0.75 : 0.35);
+        if (e.super) {
+          SOUND.cannon();
+          slow = 0.35;
+          freeze = JUICE.stop.forte;
+          scene.shake(0.32);
+          scene.punch(1);
+          scene.impact(e.x, 0, e.z, 3, 1);
+          if (cartoon()) rush();
+        }
+        pop(e.super ? 'Paredão!' : e.clean ? 'Bloqueio!' : 'Resvalou', e.super ? '#c77bff' : colorOf(w.players[e.player].side));
+        if (!human(e.player)) break;
+        vibrate(e.super ? [30, 20, 90] : 45);
+        // Diz o que faltou no tempo do salto.
+        if (!e.super && Math.abs(e.off) >= VOLEI.guard.slack) float(e.off > 0 ? 'Cedo' : 'Tarde', 'fraco', e.x, 0, e.z + 0.5);
+        if (e.clean) {
+          learned.bloqueio = (learned.bloqueio ?? 0) + 1;
+          save('volei.aprendido', JSON.stringify(learned));
+        }
         break;
       case 'net': SOUND.net(); break;
       case 'ground':
@@ -374,9 +428,10 @@ export const mount: Mount = (root, exit, join = null) => {
         const mine = people.length === 1 && e.side === w.players[me].side;
         if (mine) vibrate([40, 40, 40]);
         slow = 0.45;
+        for (const p of w.players) if (p.side === e.side) scene.confetti(p.x, p.y);
         const words = { chao: 'Ponto!', fora: 'Fora!', rede: 'Na rede!', bloqueio: 'Ponto de bloqueio!', 'ponto-de-saque': 'Ponto de saque!' };
         pop(words[e.reason], colorOf(e.side));
-        showScore();
+        showScore(e.side);
         break;
       }
       case 'serve':
@@ -389,18 +444,17 @@ export const mount: Mount = (root, exit, join = null) => {
   }
 
   // ---------- toque, mouse e teclado ----------
-  const { canvas } = scene;
-  canvas.addEventListener('pointerdown', (e) => {
+  table.addEventListener('pointerdown', (e) => {
     if (!world) return;
     e.preventDefault();
-    const box = canvas.getBoundingClientRect();
+    const box = table.getBoundingClientRect();
     const pad = pads[people.length > 1 && e.clientY - box.top < box.height / 2 ? 1 : 0];
     fingers.set(e.pointerId, pad);
-    canvas.setPointerCapture(e.pointerId);
+    table.setPointerCapture(e.pointerId);
     pad.press(e);
   });
-  canvas.addEventListener('pointermove', (e) => fingers.get(e.pointerId)?.move(e));
-  for (const t of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(t, (e) => {
+  table.addEventListener('pointermove', (e) => fingers.get(e.pointerId)?.move(e));
+  for (const t of ['pointerup', 'pointercancel'] as const) table.addEventListener(t, (e) => {
     fingers.get(e.pointerId)?.release(e);
     fingers.delete(e.pointerId);
   });
@@ -419,7 +473,8 @@ export const mount: Mount = (root, exit, join = null) => {
 
   function showHint() {
     const w = world!;
-    const kind: TouchKind | null = w.phase === 'saque' ? (human(w.server) ? 'saque' : null)
+    const guard = human(me) && w.guarding(w.players[me]);
+    const kind: TouchKind | 'bloqueio' | null = guard ? 'bloqueio' : w.phase === 'saque' ? (human(w.server) ? 'saque' : null)
       : w.phase === 'jogo' && w.plan && human(w.plan.player) && !w.plan.out ? w.plan.kind : null;
     const out = w.phase === 'jogo' && !!w.plan?.out && human(w.plan.player);
     const show = out || (!!kind && (learned[kind] ?? 0) < LEARN);

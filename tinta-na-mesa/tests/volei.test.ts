@@ -156,16 +156,18 @@ describe('vôlei', () => {
   });
 
   it('em dupla, a bola vai de um celular para o outro e ninguém toca duas vezes seguidas', () => {
-    const w = new VolleyWorld(2, [], 'normal', 5);
-    const bots = w.players.map((p) => new VolleyBot(p.id, 'normal', p.id, w));
-    let last = -1;
     let n = 0;
-    for (let i = 0; i < 60 * 120; i++) {
-      for (const e of w.step(bots.map((b) => b.think(w)))) {
-        if (e.type === 'touch' && e.kind !== 'saque') { expect(e.player).not.toBe(last); last = e.player; n++; }
-        if (e.type === 'point' || e.type === 'block') last = -1;
+    for (const seed of [5, 6, 7]) {
+      const w = new VolleyWorld(2, [], 'normal', seed);
+      const bots = w.players.map((p) => new VolleyBot(p.id, 'normal', p.id, w));
+      let last = -1;
+      for (let i = 0; i < 60 * 120; i++) {
+        for (const e of w.step(bots.map((b) => b.think(w)))) {
+          if (e.type === 'touch' && e.kind !== 'saque') { expect(e.player).not.toBe(last); last = e.player; n++; }
+          if (e.type === 'point' || e.type === 'block') last = -1;
+        }
+        for (const p of w.players) expect(Math.abs(p.x - w.laneCenter(p))).toBeLessThan(VOLEI.width[2] / 4 + 0.71);
       }
-      for (const p of w.players) expect(Math.abs(p.x - w.laneCenter(p))).toBeLessThan(VOLEI.width[2] / 4 + 0.71);
     }
     expect(n).toBeGreaterThan(40);
   });

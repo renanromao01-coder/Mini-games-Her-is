@@ -25,7 +25,8 @@ Feita em etapas, uma técnica por vez.
    da tinta. Se um efeito competir com isso, reduzir o efeito.
 6. **Referência visual: a imagem concept do projeto** (`concept-shooter-tinta.webp`). Piso de concreto claro com
    textura, caixotes/barreiras/barris com sombra suave, tinta neon molhada e brilhante, personagens
-   redondinhos de capacete. **Correção dele em 28/12/2026: o tom estava infantil demais.** Manter adulto e
+   redondinhos de capacete. **O vôlei é exceção (pedido dele em 28/12/2026): cartoon limpo e com impacto**, boneco
+   cabeçudo, cor chapada e contorno, em `client/src/volei/cartoon/`. Para o resto vale: **Correção dele em 28/12/2026: o tom estava infantil demais.** Manter adulto e
    realista: jogador de paintball em 3D, materiais foscos e gastos, sem contorno grosso de desenho animado.
 7. **Em cada etapa:** implementar só a técnica pedida, rodar o build, dizer o que abrir no simulador para
    comparar antes/depois na mesma cena (mesma semente de mapa) e aguardar o "próximo" dele antes de seguir.

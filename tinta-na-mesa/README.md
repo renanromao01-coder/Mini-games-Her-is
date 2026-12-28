@@ -89,6 +89,11 @@ poucas poses por vez, começando pelas paradas; até elas saírem, ou se o apare
   `tests/atletas.test.ts` confere que nenhum vence demais no 1 contra 1.
 - Entre aparelhos, `world.relief` deixa a defesa de ataques mais lenta para compensar o atraso da rede, igual para todos.
   `net/sinal.ts` mostra o atraso na partida. Falta medir em celulares de verdade.
+- Visual cartoon (padrão) em `volei/cartoon/`: `boneco.ts` (peças presas a ossos que esticam), `toon.ts` (2 tons e contorno),
+  `efeitos.ts` (fumaça, anéis, clarão e confete num desenho só), `praia.ts` e `config.ts` (exagero). O realista segue na escolha "Visual".
+- Carregar: segurar enche `charge` (arco no chão). Cheio, o ataque sai 20% mais rápido.
+- Bloqueio: segurar perto da rede e soltar no anel. Somam força estar na frente da bola, a hora e a carga (`VOLEI.guard`).
+  Com as três e a carga cheia vira paredão, que para até o ataque roxo. Ver `tests/bloqueio.test.ts`.
 - Atletas provisórios até chegarem os modelos de `docs/personagem-3d.md`. `volei/formas.ts` descreve o corpo,
   `volei/corpo.ts` esculpe e `npm run atletas` grava `volei/corpos.json` (rodar ao mudar as formas).
   `volei/athlete.ts` anima com molas; os pés pisam num ponto da quadra e ficam presos ali, e o joelho sai deles.

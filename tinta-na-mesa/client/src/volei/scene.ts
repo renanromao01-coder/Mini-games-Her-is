@@ -1,9 +1,16 @@
 import * as THREE from 'three';
 import { VOLEI, attackDir, type Plan, type VolleyWorld } from '../../../shared/volei';
 import { AthleteModel } from './athlete';
+import { ToonAthlete } from './cartoon/boneco';
+import { JUICE } from './cartoon/config';
+import { Effects } from './cartoon/efeitos';
+import { flatten, toonBeach, toonSky } from './cartoon/praia';
+import { screenSize, toon } from './cartoon/toon';
 
 /** x da quadra = x, comprimento da quadra = z, altura = y. */
 export type View = 'atras' | 'mesa';
+/** Visual da partida: o de sempre, ou o cartoon em teste. As regras são as mesmas. */
+export type Art = 'real' | 'cartoon';
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -50,9 +57,9 @@ const sandTexture = () => canvasTexture(512, 512, (g) => {
  */
 const ballMaterial = () => new THREE.ShaderMaterial({
   alphaToCoverage: true,
-  uniforms: { spin: { value: new THREE.Matrix3() }, eye: { value: new THREE.Matrix3() }, hot: { value: 0 }, tint: { value: new THREE.Color() } },
+  uniforms: { spin: { value: new THREE.Matrix3() }, eye: { value: new THREE.Matrix3() }, hot: { value: 0 }, tint: { value: new THREE.Color() }, flat2: { value: 0 } },
   vertexShader: 'varying vec2 at; void main() { at = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform mat3 spin; uniform mat3 eye; uniform float hot; uniform vec3 tint; varying vec2 at;
+  fragmentShader: `uniform mat3 spin; uniform mat3 eye; uniform float hot; uniform vec3 tint; uniform float flat2; varying vec2 at;
     // 18 gomos: três faixas em cada face de um cubo inflado.
     vec4 panel(vec3 n) {
       vec3 a = abs(n);
@@ -83,7 +90,12 @@ const ballMaterial = () => new THREE.ShaderMaterial({
       c += vec3(1.0, 0.92, 0.78) * pow(max(0.0, dot(world, normalize(sun + eye[2]))), 38.0) * 0.28;
       // Contorno escuro suave: a bola não some contra o céu nem contra a areia.
       c *= 1.0 - smoothstep(0.80, 1.0, r) * 0.55;
-      c = mix(c, tint, hot * (0.22 + 0.6 * smoothstep(0.55, 0.95, r)));
+      if (flat2 > 0.5) {
+        c = p.rgb * (1.0 - p.a * 0.75) * (dot(world, sun) > -0.05 ? 1.12 : 0.66);
+        c += step(0.955, dot(world, normalize(sun + eye[2]))) * 0.6;
+        c = mix(c, vec3(0.024, 0.007, 0.013), smoothstep(0.84 - w, 0.84 + w, r));
+      }
+      c = mix(c, tint, (1.0 - flat2 * 0.6) * hot * (0.22 + 0.6 * smoothstep(0.55, 0.95, r)));
       gl_FragColor = vec4(c, cover);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -207,7 +219,7 @@ export class VolleyScene {
   private readonly eye = new THREE.PerspectiveCamera(50, 1, 0.5, 160);
   private readonly over = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 90);
   private readonly arena = new THREE.Group();
-  private readonly models: AthleteModel[] = [];
+  private readonly models: (AthleteModel | ToonAthlete)[] = [];
   private readonly ball: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly roll = new THREE.Object3D();
   private readonly glow: THREE.Sprite;
@@ -220,6 +232,9 @@ export class VolleyScene {
   private readonly timing: THREE.Mesh;
   private readonly goalRing: THREE.Mesh;
   private readonly aims: THREE.Group[] = [];
+  /** Arco de força no chão, um por atleta, e a parede de mãos em cima da rede. */
+  private readonly arcs: THREE.Mesh[] = [];
+  private readonly wall: THREE.Mesh;
   private readonly trail: THREE.Mesh;
   private readonly sparks: THREE.Points;
   private readonly glints: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; aura: number }[] = [];
@@ -245,7 +260,13 @@ export class VolleyScene {
   private readonly v3 = new THREE.Vector3();
   private readonly look3 = new THREE.Vector3();
 
-  constructor() {
+  /** Só no cartoon. */
+  private readonly fx: Effects | null;
+  private steps = 0;
+
+  constructor(readonly art: Art = 'real') {
+    const cartoon = art === 'cartoon';
+    this.fx = cartoon ? new Effects() : null;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.canvas = this.renderer.domElement;
     this.renderer.shadowMap.enabled = true;
@@ -255,12 +276,12 @@ export class VolleyScene {
     scene.add(this.scenery);
     // O céu é desenhado uma vez só e vira imagem de fundo: não gasta o celular durante o jogo.
     const only = new THREE.Scene();
-    const dome = skyDome();
+    const dome = cartoon ? toonSky() : skyDome();
     only.add(dome);
     this.sky = new THREE.WebGLCubeRenderTarget(1024, { colorSpace: THREE.SRGBColorSpace });
     new THREE.CubeCamera(0.1, 200, this.sky).update(this.renderer, only);
     scene.background = this.sky.texture;
-    scene.fog = new THREE.Fog('#eec394', 38, 120);
+    scene.fog = cartoon ? new THREE.Fog('#ffe3a8', 60, 170) : new THREE.Fog('#eec394', 38, 120);
     // O próprio céu ilumina pele, roupa e metal.
     const maker = new THREE.PMREMGenerator(this.renderer);
     this.light = maker.fromScene(only, 0.03, 1, 200);
@@ -270,8 +291,8 @@ export class VolleyScene {
     dome.geometry.dispose();
     dome.material.dispose();
 
-    scene.add(new THREE.HemisphereLight('#cfe6ff', '#c08f58', 1.05));
-    const sun = new THREE.DirectionalLight('#ffdca6', 3.3);
+    scene.add(cartoon ? new THREE.HemisphereLight('#ffffff', '#ffdcb8', 1.5) : new THREE.HemisphereLight('#cfe6ff', '#c08f58', 1.05));
+    const sun = cartoon ? new THREE.DirectionalLight('#fff1d6', 2.3) : new THREE.DirectionalLight('#ffdca6', 3.3);
     sun.position.set(-9, 13, 5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -284,14 +305,15 @@ export class VolleyScene {
     sandMap.wrapS = sandMap.wrapT = THREE.RepeatWrapping;
     sandMap.repeat.set(26, 26);
     sandMap.anisotropy = 4;
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), sandMaterial(sandMap));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), cartoon ? toon({ color: '#f5bd62' }) : sandMaterial(sandMap));
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor, this.arena);
-    this.beach();
+    if (cartoon) toonBeach(this.scenery, this.sea); else this.beach();
 
     this.ball = new THREE.Mesh(new THREE.CircleGeometry(1.12, 40), ballMaterial());
-    this.ball.scale.setScalar(VOLEI.ballRadius * 1.25);
+    this.ball.scale.setScalar(VOLEI.ballRadius * (cartoon ? 1.65 : 1.25));
+    this.ball.material.uniforms.flat2.value = cartoon ? 1 : 0;
     this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, depthWrite: false, fog: false, toneMapped: false }));
     const flat = (g: THREE.BufferGeometry, color: string, opacity: number) => {
       const m = new THREE.Mesh(g.rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false }));
@@ -311,6 +333,16 @@ export class VolleyScene {
       g.visible = false;
       this.aims.push(g);
     }
+    for (let i = 0; i < 4; i++) {
+      const arc = flat(new THREE.RingGeometry(0.5, 0.68, 48, 1), '#fff', 1);
+      const base = flat(new THREE.RingGeometry(0.46, 0.72, 48, 1), '#2b1420', 0.55);
+      base.position.y = -0.004;
+      arc.renderOrder = 3;
+      arc.add(base);
+      arc.visible = false;
+      this.arcs.push(arc);
+    }
+    this.wall = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.62), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
     const ribbon = new THREE.BufferGeometry();
     ribbon.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL * 9), 3));
     ribbon.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL * 12), 4));
@@ -328,7 +360,8 @@ export class VolleyScene {
     this.sparks = new THREE.Points(lights, new THREE.PointsMaterial({ size: 0.13, map: glowTexture(), vertexColors: true, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
     this.sparks.frustumCulled = false;
     for (let i = 0; i < SPARKS; i++) this.glints.push({ x: 0, y: -5, z: 0, vx: 0, vy: 0, vz: 0, life: 0, aura: 2 });
-    scene.add(this.sparks, this.ball, this.glow, this.shadow, this.spot, this.timing, this.goalRing, this.trail, this.sand, ...this.aims);
+    if (this.fx) scene.add(this.fx.node);
+    scene.add(this.sparks, this.ball, this.glow, this.shadow, this.spot, this.timing, this.goalRing, this.trail, this.sand, this.wall, ...this.arcs, ...this.aims);
   }
 
   /** Mar, coqueiros e guarda-sóis: só o fundo, longe da quadra. */
@@ -409,7 +442,8 @@ export class VolleyScene {
   private court(width: number) {
     this.width = width;
     this.arena.clear();
-    const tape = new THREE.MeshStandardMaterial({ color: '#1f4f94', roughness: 0.8 });
+    const tape = new THREE.MeshStandardMaterial({ color: this.fx ? '#ffffff' : '#1f4f94', roughness: 0.8 });
+    const bold = this.fx ? 0.15 : 0.09;
     const line = (w: number, d: number, x: number, z: number) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, d), tape);
       m.position.set(x, 0.012, z);
@@ -418,8 +452,8 @@ export class VolleyScene {
     };
     const D = VOLEI.depth;
     for (const s of [-1, 1]) {
-      line(0.09, D * 2 + 0.09, (s * width) / 2, 0);
-      line(width, 0.09, 0, s * D);
+      line(bold, D * 2 + bold, (s * width) / 2, 0);
+      line(width, bold, 0, s * D);
     }
     const top = VOLEI.netHeight;
     const netW = width + 1.1;
@@ -435,13 +469,13 @@ export class VolleyScene {
     net.position.set(0, top - 0.46, 0);
     this.arena.add(net);
     const white = new THREE.MeshStandardMaterial({ color: '#f4f1e8', roughness: 0.7 });
-    for (const [y, h] of [[top - 0.035, 0.08], [top - 0.9, 0.05]]) {
+    for (const [y, h] of [[top - 0.035, this.fx ? 0.13 : 0.08], [top - 0.9, 0.05]]) {
       const band = new THREE.Mesh(new THREE.BoxGeometry(netW, h, 0.03), white);
       band.position.set(0, y, 0);
       band.castShadow = true;
       this.arena.add(band);
     }
-    this.referee(netW / 2 + 0.95);
+    if (!this.fx) this.referee(netW / 2 + 0.95);
     const pole = new THREE.MeshStandardMaterial({ color: '#d7d9dc', roughness: 0.4, metalness: 0.5 });
     const pad = new THREE.MeshStandardMaterial({ color: '#1f4f94', roughness: 0.85 });
     for (const s of [-1, 1]) {
@@ -454,6 +488,13 @@ export class VolleyScene {
       rod.position.set((s * width) / 2, top + 0.1, 0);
       this.arena.add(p, c, rod);
     }
+    if (!this.fx) return;
+    // Dentro da quadra a areia é mais clara: o olho acha o campo na hora.
+    const inside = new THREE.Mesh(new THREE.BoxGeometry(width, 0.01, D * 2), new THREE.MeshStandardMaterial({ color: '#ffd98c' }));
+    inside.position.y = 0.004;
+    inside.receiveShadow = true;
+    this.arena.add(inside);
+    flatten(this.arena);
   }
 
   /** Prepara quadra e atletas para uma partida nova. `looks` diz qual atleta é cada jogador. */
@@ -467,7 +508,7 @@ export class VolleyScene {
       m.dispose();
     }
     for (const p of world.players) {
-      const model = new AthleteModel(looks[p.id]);
+      const model = this.fx ? new ToonAthlete(looks[p.id]) : new AthleteModel(looks[p.id]);
       this.models.push(model);
       this.scene.add(model.root);
     }
@@ -478,6 +519,7 @@ export class VolleyScene {
   resize(w: number, h: number) {
     this.w = Math.max(1, w);
     this.h = Math.max(1, h);
+    screenSize.value.set(this.w, this.h);
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(this.w, this.h, false);
     const aspect = this.w / this.h;
@@ -501,12 +543,25 @@ export class VolleyScene {
   }
 
   shake(amount: number) {
-    this.shakeA = Math.max(this.shakeA, amount);
+    this.shakeA = Math.max(this.shakeA, amount * (this.fx ? JUICE.shake : 1));
     this.shakeT = 0.35;
   }
 
   punch(amount: number) {
-    this.zoom = Math.max(this.zoom, amount);
+    this.zoom = Math.max(this.zoom, amount * (this.fx ? JUICE.zoom : 1));
+  }
+
+  /** Efeitos que só o cartoon tem; no visual realista não fazem nada. */
+  impact(x: number, y: number, z: number, aura: number, power: number) {
+    this.fx?.hit(x, y, z, aura === 3 ? '#a43dff' : aura === 2 ? '#ffb800' : '#ffffff', power);
+  }
+
+  confetti(x: number, y: number) {
+    this.fx?.confetti(x, y);
+  }
+
+  leap(x: number, y: number, amount: number) {
+    this.fx?.column(x, y, amount);
   }
 
   /** Faíscas na cor do golpe, no ponto em que a mão bate na bola. */
@@ -548,6 +603,7 @@ export class VolleyScene {
   }
 
   puff(x: number, y: number, n: number, force: number) {
+    if (this.fx) { this.fx.column(x, y, Math.min(1.2, force * 0.7)); return; }
     for (const g of this.grains) {
       if (g.life > 0) continue;
       if (n-- <= 0) break;
@@ -574,6 +630,19 @@ export class VolleyScene {
     });
 
     this.sea.value += dt;
+    if (this.fx) {
+      this.fx.step(dt * time, this.ratio);
+      // Poeira de quem corre rápido ou mergulha, e fumaça atrás de quem sobe.
+      this.steps += dt * time;
+      if (this.steps > 0.085) {
+        this.steps = 0;
+        for (const p of world.players) {
+          if (p.pose === 'mergulho' && p.poseT < 0.35) this.fx.tuft(p.x, p.y, 0.12, 0.26);
+          else if (p.vz > 1 && p.z > 0.05) this.fx.tuft(p.x, p.y, p.z * JUICE.jump, 0.24);
+          else if (p.z === 0 && Math.hypot(p.vx, p.vy) > 4) this.fx.tuft(p.x, p.y, 0.08, 0.13);
+        }
+      }
+    }
     this.ball.position.set(bx, bz, by);
     const speed = Math.hypot(ball.vx, ball.vy, ball.vz);
     if (!ball.inHand && speed > 0.1) {
@@ -645,6 +714,26 @@ export class VolleyScene {
   }
 
   private marks(world: VolleyWorld, plan: Plan | null, eyes: readonly number[]) {
+    this.arcs.forEach((arc, i) => {
+      const p = world.players[i];
+      arc.visible = !!p && p.charge > 0.04 && p.z < 0.02;
+      if (!arc.visible) return;
+      arc.position.set(p.x, 0.05, p.y);
+      // Gira para encher a partir do fundo da tela.
+      arc.rotation.y = -Math.PI / 2;
+      arc.geometry.setDrawRange(0, Math.ceil(p.charge * 48) * 6);
+      (arc.material as THREE.MeshBasicMaterial).color.set(p.charge >= 1 ? '#b04dff' : p.charge >= 0.75 ? '#ffc21a' : '#ffffff');
+      arc.scale.setScalar(p.charge >= 1 ? 1.08 + Math.sin(world.clock * 26) * 0.06 : 1);
+    });
+    const guard = world.players.find((p) => eyes.includes(p.id) && world.guarding(p));
+    this.wall.visible = !!guard;
+    if (guard) {
+      const paint = this.wall.material as THREE.MeshBasicMaterial;
+      this.wall.position.set(guard.x, VOLEI.netHeight + 0.34, 0);
+      this.wall.scale.x = VOLEI.guard.half * 2 * world.traits[guard.id].block;
+      paint.color.set(guard.charge >= 0.75 ? '#ffc21a' : '#ffffff');
+      paint.opacity = 0.24 + guard.charge * 0.36;
+    }
     const own = plan && eyes.includes(plan.player);
     const live = world.phase === 'jogo' && !!plan;
     // Queda: branca se for sua, vermelha se vai para fora.
@@ -659,12 +748,14 @@ export class VolleyScene {
       mat.opacity = own ? 0.95 : 0.5;
       this.spot.scale.setScalar(own ? 1.25 + Math.sin(world.clock * 9) * 0.08 : 1);
     }
-    const left = world.timeLeft;
-    const ring = !!own && !plan!.out && left < 0.95 && left > -0.2 && (live || plan!.kind === 'saque');
+    // Para quem bloqueia, o anel fecha na hora de soltar.
+    const foe = !!guard && plan?.kind === 'ataque';
+    const left = world.timeLeft - (foe ? VOLEI.guard.lead : 0);
+    const ring = (!!own || foe) && !plan!.out && left < 0.95 && left > -0.2 && (live || plan!.kind === 'saque');
     this.timing.visible = this.goalRing.visible = ring;
     if (ring) {
       const mat = this.timing.material as THREE.MeshBasicMaterial;
-      const now = Math.abs(left) <= world.perfectWindow;
+      const now = Math.abs(left) <= (foe ? 0.1 : world.perfectWindow);
       mat.color.set(now ? '#ffe04a' : left < 0 ? '#ff5a3c' : '#ffffff');
       const base = 0.3;
       this.setRing(base + Math.max(0, left) * 1.05, now ? 0.07 : 0.045);

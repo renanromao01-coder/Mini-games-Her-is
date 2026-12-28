@@ -98,6 +98,8 @@ export const SOUND = {
     noise(3200, 500, 0.13, 0.5 + power * 0.4, 0.7);
   },
   block: () => { tone('square', 150, 70, 0.14, 0.4); noise(1300, 300, 0.12, 0.6); },
+  /** Força cheia. */
+  ready: () => { tone('triangle', 700, 1400, 0.09, 0.2); tone('sine', 1400, 1420, 0.16, 0.14, 0.07); },
   sand: () => noise(1500, 260, 0.3, 0.45, 0.5, 'lowpass'),
   net: () => noise(5200, 2500, 0.2, 0.2, 2),
   whistle: (long = false) => {
