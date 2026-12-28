@@ -19,6 +19,18 @@ npm run build    # confere os tipos e gera dist/
 - [ ] 3. Servidor autoritativo, salas por código/QR, editor de layout, calibração, aviso de tiro
 - [ ] 4. PWA, sons, vibração, Wake Lock, desempenho
 
+## Ideias anotadas (não começar sem o Renan pedir)
+
+Projeto em pausa desde 28/12/2026, a pedido dele.
+
+- **Modo de discos**, como no jogo de inspiração (air hockey entre celulares, descrito no começo de
+  `docs/especificacao.md`): o disco desliza de uma tela para a outra como se as molduras não existissem.
+  Regras ainda por definir com ele.
+- **Celular que sai do lugar:** detectar pelo sensor de movimento, pausar para todos e reposicionar.
+- **Antes de seguir:** testar com 2 celulares reais (conforto, alinhamento, quanto escorregam).
+- **Defeito conhecido:** no celular, o personagem do jogador às vezes fica no desenho 2D enquanto o do
+  adversário já aparece em 3D.
+
 ## Passada visual
 
 - [x] 1 piso, 2 relevo, 3 brilho e secagem, 4 oclusão, 5 luz global
