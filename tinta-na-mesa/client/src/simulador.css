@@ -32,7 +32,7 @@ footer p { margin: 0; }
 #hud { position: fixed; z-index: 3; inset: max(8px, env(safe-area-inset-top)) 8px auto; display: flex; justify-content: space-between; align-items: start; pointer-events: none; }
 #hud p { margin: 0; display: grid; gap: 4px; font-weight: 700; font-size: 20px; font-variant-numeric: tabular-nums; }
 #hud button { pointer-events: auto; min-height: 44px; background: #ffffff1f; color: #fff; border: 1px solid #ffffff40; font-weight: 500; }
-#tip { position: fixed; z-index: 3; left: 50%; top: 58%; translate: -50%; width: max-content; max-width: 88vw; margin: 0; padding: 10px 16px; border-radius: 12px; background: #1c1013d9; text-align: center; font-size: 16px; pointer-events: none; }
+#tip { position: fixed; z-index: 3; left: 50%; top: 74%; translate: -50%; width: max-content; max-width: 88vw; margin: 0; padding: 10px 16px; border-radius: 12px; background: #1c1013d9; text-align: center; font-size: 16px; pointer-events: none; }
 @media (orientation: landscape) { #hud { left: auto; gap: 14px; } #hud p { grid-auto-flow: column; gap: 12px; padding-top: 7px; } }
 #fps { min-width: 15ch; font-variant-numeric: tabular-nums; }
 #score { display: flex; flex-wrap: wrap; gap: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
