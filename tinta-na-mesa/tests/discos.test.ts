@@ -94,11 +94,68 @@ describe('discos', () => {
     expect(run(w, 0.1, [{ ...DISC_IDLE, use: 0 }, DISC_IDLE])).toEqual([]);
   });
 
+  it('a ilusão solta três falsos que não valem gol e somem ao serem tocados', () => {
+    const w = make(['ilusao', 'gelo']);
+    w.mallets[1].x = 10;
+    w.mallets[0].energy = 100;
+    w.step([{ ...DISC_IDLE, use: 0 }, DISC_IDLE]);
+    Object.assign(w.mallets[0], { x: 45, y: 150, vy: -200 });
+    launch(w, 45, 139, 0, 0);
+    w.step([{ ...DISC_IDLE, target: { x: 45, y: 120 } }, DISC_IDLE]);
+    expect(w.discs.filter((d) => d.fake)).toHaveLength(3);
+    w.discs = w.discs.filter((d) => d.fake);
+    w.discs.forEach((d) => Object.assign(d, { x: 45, y: 20, vx: 0, vy: -200 }));
+    const events = run(w, 0.4);
+    expect(events.filter((e) => e.type === 'poof')).toHaveLength(3);
+    expect(w.score).toEqual([0, 0]);
+  });
+
+  it('parar congela o disco que vinha e o dispara no gol rival', () => {
+    const w = make(['parar', 'gelo']);
+    w.mallets[1].x = 10;
+    w.mallets[0].energy = 100;
+    launch(w, 45, MID + 40, 0, 150);
+    w.step([{ ...DISC_IDLE, use: 0 }, DISC_IDLE]);
+    const y = w.discs[0].y;
+    run(w, 0.5);
+    expect(w.discs[0].y).toBe(y);
+    run(w, 1.2);
+    expect(w.score).toEqual([1, 0]);
+  });
+
+  it('jogada longa ganha disco extra e um gol não para os outros', () => {
+    const w = make();
+    away(w);
+    for (let i = 0; i < DISCOS.extra.every * DISCOS.tickRate + 5; i++) {
+      Object.assign(w.discs[0], { x: 45, y: 60, vx: 0, vy: 0 });
+      w.step([DISC_IDLE, DISC_IDLE]);
+    }
+    expect(w.discs.length).toBeGreaterThan(1);
+    launch(w, 45, 10, 0, -170);
+    const events = run(w, 0.3);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'goal', last: false }));
+    expect(w.pause).toBeLessThanOrEqual(0);
+  });
+
+  it('quatro celulares: cada raquete fica no seu, e o último com vidas vence', () => {
+    const pick: [Ability, Ability] = ['ilusao', 'parar'];
+    const w = new DiscWorld([pick, pick, pick, pick], 3, 'todos');
+    const bots = [0, 1, 2, 3].map((i) => new DiscBot(i, 'normal', i + 5));
+    let t = 0;
+    for (; w.winner === null && t < 600; t += 1 / DISCOS.tickRate) {
+      w.step(bots.map((b) => b.think(w)));
+      w.mallets.forEach((m, i) => expect(m.x > w.width / 2).toBe(i >= 2));
+    }
+    expect(w.winner).not.toBeNull();
+    expect(w.score.filter((n) => n > 0)).toHaveLength(1);
+    expect(w.score[w.winner!]).toBeGreaterThan(0);
+  });
+
   it('partidas entre computadores terminam, sem o disco travar, e o nível mais alto ganha', () => {
     const ids = Object.keys(ABILITIES) as Ability[];
     let hard = 0;
     for (let seed = 0; seed < 6; seed++) {
-      const pick = [ids[seed % 6], ids[(seed + 1) % 6]] as [Ability, Ability];
+      const pick = [ids[seed % 9], ids[(seed + 4) % 9]] as [Ability, Ability];
       const w = new DiscWorld([pick, pick], seed);
       const levels: DiscLevel[] = ['dificil', 'facil'];
       const bots = levels.map((l, i) => new DiscBot(i, l, seed * 10 + i));

@@ -81,6 +81,14 @@ export const SOUND = {
   cannon: () => { tone('sawtooth', 220, 45, 0.4, 0.5); noise(1800, 120, 0.35, 0.6, 0.6, 'lowpass'); },
   ability: () => { tone('sine', 380, 1150, 0.22, 0.25); tone('triangle', 760, 1500, 0.2, 0.12, 0.05); },
   shield: () => { tone('square', 240, 700, 0.18, 0.14); tone('sine', 900, 500, 0.3, 0.25); },
+  /** Disco rápido cruzando a moldura. */
+  whoosh: (power: number) => { noise(500 + power * 900, 3200, 0.1, 0.1 + power * 0.25, 1.4); noise(3000, 420, 0.24, 0.08 + power * 0.3, 1.1, 'bandpass', 0.08); },
+  extra: () => { [523, 784, 1047].forEach((f, i) => tone('square', f, f * 1.01, 0.09, 0.12, i * 0.06)); noise(400, 4000, 0.3, 0.25); },
+  illusion: () => { [0, 0.06, 0.12].forEach((t, i) => tone('sine', 900 + i * 260, 420 + i * 160, 0.3, 0.16, t)); noise(4200, 1400, 0.3, 0.12, 3); },
+  poof: () => { tone('sine', 700, 160, 0.12, 0.16); noise(2800, 700, 0.12, 0.16); },
+  stop: () => { tone('sawtooth', 700, 45, 0.45, 0.3); noise(5000, 200, 0.4, 0.35, 0.8, 'lowpass'); },
+  boost: () => { tone('sawtooth', 110, 900, 0.32, 0.28); noise(600, 5200, 0.34, 0.4, 0.9); },
+  tension: () => { tone('sine', 65, 42, 0.5, 0.7); },
   goal: () => [330, 415, 494, 659].forEach((f, i) => tone('sawtooth', f, f, 0.26, 0.17, i * 0.09)),
   // Vôlei
   bump: (power: number) => { tone('sine', 190, 105, 0.14, 0.5 + power * 0.2); noise(900, 300, 0.07, 0.3); },
@@ -106,6 +114,53 @@ export const SOUND = {
   win: () => [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, i === 3 ? 0.6 : 0.2, 0.28, i * 0.13)),
   lose: () => [392, 330, 262].forEach((f, i) => tone('triangle', f, f, i === 2 ? 0.6 : 0.24, 0.25, i * 0.19)),
 };
+
+/** Batida de fundo que acelera com a jogada; chamar a cada quadro com a intensidade (0 a 1) ou null para parar. */
+let nextNote = 0;
+let noteIndex = 0;
+const BASS = [55, 55, 65.4, 55, 73.4, 55, 65.4, 82.4];
+export function beat(intensity: number | null) {
+  if (!ctx || muted || intensity === null) { nextNote = 0; return; }
+  const now = ctx.currentTime;
+  if (nextNote < now - 0.3 || nextNote === 0) nextNote = now + 0.05;
+  while (nextNote < now + 0.12) {
+    const at = nextNote - now;
+    const i = noteIndex++;
+    if (i % 4 === 0) tone('sine', 135, 42, 0.16, 0.42, at);
+    if (i % 2 === 1 || intensity > 0.6) noise(7500, 6500, 0.035, 0.05 + intensity * 0.05, 1, 'highpass', at);
+    if (i % 8 === 4) noise(1900, 1200, 0.1, 0.13, 0.8, 'bandpass', at);
+    if (i % 2 === 0 || intensity > 0.45) {
+      const f = BASS[(i >> 2) % BASS.length];
+      tone('sawtooth', f * (i % 4 === 3 ? 2 : 1), f * (i % 4 === 3 ? 2 : 1), 0.11, 0.09 + intensity * 0.07, at);
+    }
+    if (intensity > 0.75 && i % 2 === 0) tone('square', BASS[(i >> 2) % 8] * 8, BASS[(i >> 2) % 8] * 8, 0.05, 0.035, at);
+    // De 104 a 156 batidas por minuto, em semicolcheias.
+    nextNote += 60 / (104 + intensity * 52) / 4;
+  }
+}
+
+/** Zunido contínuo do disco: mais alto e agudo quanto mais rápido. */
+let hum: { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode } | null = null;
+export function discHum(speed: number | null) {
+  if (!ctx) return;
+  if (!hum) {
+    if (speed === null) return;
+    const source = ctx.createBufferSource();
+    source.buffer = noiseBuffer;
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 5;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(filter).connect(gain).connect(out);
+    source.start();
+    hum = { source, filter, gain };
+  }
+  const k = Math.min(1, (speed ?? 0) / 400);
+  hum.filter.frequency.setTargetAtTime(280 + k * 1900, ctx.currentTime, 0.04);
+  hum.gain.gain.setTargetAtTime(speed === null || muted ? 0 : k * k * 0.5, ctx.currentTime, 0.04);
+}
 
 export function vibrate(ms: number | number[]) {
   if (!muted) try { navigator.vibrate?.(ms); } catch { /* sem vibração */ }

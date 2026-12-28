@@ -11,3 +11,14 @@
 .power.ready::before { opacity: .62; }
 .power.on { border-color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 18px var(--c); }
 .power:active { transform: scale(.94); }
+.disc-score.lives { gap: 14px; align-items: center; min-height: 46px; }
+.disc-score.lives span { display: flex; gap: 3px; }
+.disc-score.lives i { width: 9px; height: 16px; border-radius: 3px; border: 1.5px solid currentColor; color: inherit; opacity: .35; }
+.disc-score.lives i.on { background: currentColor; opacity: 1; }
+.deck.four { width: 50%; gap: 6px; }
+.deck.four.p0, .deck.four.p1 { right: auto; }
+.deck.four.p2, .deck.four.p3 { left: 50%; }
+.deck.four.p3 { bottom: auto; top: 62px; transform: rotate(180deg); }
+.deck.four small { display: none; }
+.deck.four .power { padding: 0 13px; }
+.glide { position: absolute; left: 14px; right: 14px; bottom: 96px; height: 24%; display: grid; place-items: center; border: 1.5px dashed #ffffff3d; border-radius: 18px; color: #cfd2da; font-size: 16px; text-align: center; pointer-events: none; }

@@ -29,6 +29,8 @@ export function icon(path: string): SVGSVGElement {
 /** Grupo de opções lembrado entre visitas; `count` > 1 exige exatamente essa quantidade. */
 export function choices<T extends string>(o: {
   label: string; store: string; options: { id: T; name: string; text?: string; icon?: string }[]; initial: T[]; count?: number;
+  /** Só ícone e nome nos botões; a explicação das escolhidas aparece embaixo. */
+  compact?: boolean;
 }): { node: HTMLElement; value: () => T[] } {
   const count = o.count ?? 1;
   const ids = o.options.map((x) => x.id);
@@ -44,10 +46,14 @@ export function choices<T extends string>(o: {
       save(o.store, chosen.join(','));
       sync();
     },
-  }, x.icon ? icon(x.icon) : null, el('b', {}, x.name), x.text ? el('small', {}, x.text) : null));
-  const sync = () => buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(chosen.includes(ids[i]))));
+  }, x.icon ? icon(x.icon) : null, el('b', {}, x.name), x.text && !o.compact ? el('small', {}, x.text) : null));
+  const about = el('div', { class: 'about' });
+  const sync = () => {
+    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(chosen.includes(ids[i]))));
+    if (o.compact) about.replaceChildren(...o.options.filter((x) => chosen.includes(x.id)).map((x) => el('p', {}, el('b', {}, `${x.name}: `), x.text ?? '')));
+  };
   sync();
-  const node = el('div', { class: `choices${o.options[0].text ? ' cards' : ''}` }, el('h3', {}, o.label), el('div', { class: 'opts' }, ...buttons));
+  const node = el('div', { class: `choices${o.compact ? ' compact' : o.options[0].text ? ' cards' : ''}` }, el('h3', {}, o.label), el('div', { class: 'opts' }, ...buttons), o.compact ? about : null);
   return { node, value: () => chosen };
 }
 
