@@ -12,7 +12,7 @@ const ART: Record<Ability, string> = {
   ima: 'M5 4v8a7 7 0 0014 0V4h-4v8a3 3 0 01-6 0V4H5zM5 8h4M15 8h4',
   gelo: 'M12 2v20M3.5 7l17 10M20.5 7l-17 10M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5',
 };
-const GRIP = 'M7 12V6.5a1.5 1.5 0 013 0V11m0-6a1.5 1.5 0 013 0v6m0-5a1.5 1.5 0 013 0v5m0-3a1.5 1.5 0 013 0v6a7 7 0 01-7 7h-1c-3 0-4.5-1.5-6-4l-2-4a1.6 1.6 0 012.7-1.700L7 14';
+const GRIP = 'M7 12V6.5a1.5 1.5 0 013 0V11m0-6a1.5 1.5 0 013 0v6m0-5a1.5 1.5 0 013 0v5m0-3a1.5 1.5 0 013 0v6a7 7 0 01-7 7h-1c-3 0-4.5-1.5-6-4l-2-4a1.6 1.6 0 012.7-1.7L7 14';
 const NAMES = ['Magenta', 'Ciano'];
 
 export const mount: Mount = (root, exit) => {

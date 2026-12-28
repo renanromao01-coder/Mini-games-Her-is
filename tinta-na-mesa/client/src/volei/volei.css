@@ -1,0 +1,17 @@
+.volley-score { display: flex; gap: 4px; font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 46px; }
+.volley-score b { position: relative; min-width: 58px; padding: 0 12px; border-radius: 12px; background: #0b0d12d9; border-bottom: 4px solid var(--c); text-align: center; line-height: 42px; }
+.volley-score .serving::after { content: ''; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: #ffd23c; }
+.chain { position: absolute; z-index: 2; left: 50%; top: 66px; display: flex; gap: 6px; transform: translateX(-50%); }
+.chain i { width: 26px; height: 7px; border-radius: 4px; background: #0b0d1299; }
+.chain i.on { background: #ffc629; box-shadow: 0 0 10px #ff9d00; }
+.hint { position: absolute; z-index: 2; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); width: max-content; max-width: min(88%, 420px); padding: 10px 16px; border-radius: 14px; background: #0b0d12d9; color: #fff; font-size: 16px; font-weight: 600; line-height: 1.3; text-align: center; transform: translateX(-50%); pointer-events: none; }
+.grade { position: absolute; z-index: 3; transform: translate(-50%, -100%); font-size: 20px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000, 0 0 8px #000a; pointer-events: none; animation: grade .75s both; }
+.grade.perfeito { color: #ffdc3d; font-size: 25px; }
+.grade.fraco { color: #ff9b86; }
+@keyframes grade { 0% { transform: translate(-50%, -60%) scale(.6); opacity: 0; } 18% { transform: translate(-50%, -110%) scale(1.1); opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(-50%, -190%); opacity: 0; } }
+.team .opt { border-bottom: 4px solid var(--c); padding-inline: 4px; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+.stats div { padding: 10px 14px; border-radius: 12px; background: #1a1e28; }
+.stats dt { font-size: 14px; color: #b9bdc8; }
+.stats dd { margin: 0; font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .grade { animation: none; transform: translate(-50%, -110%); } }
