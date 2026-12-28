@@ -32,13 +32,25 @@ export function shapeSplat(s: Splat, born: number): SplatShape {
   const rng = makeRng(s.seed);
   const r = s.radius;
 
-  // Corpo: contorno irregular suavizado passando pelo meio de cada par de pontos.
-  const n = 14;
-  const rough = Array.from({ length: n }, () => 0.58 + rng() * 0.5);
-  const pts = rough.map((v, i) => {
+  // Corpo: miolo ondulado com braços de tinta, mais compridos para a frente do impacto.
+  const arms = Array.from({ length: 8 + Math.floor(rng() * 4) }, (_, i) => {
+    const front = i < 6;
+    return {
+      angle: front ? s.angle + (rng() + rng() - 1) * 1.7 : rng() * Math.PI * 2,
+      length: (0.16 + rng() * rng() * 0.75) * (front ? 1 : 0.6),
+      width: 0.08 + rng() * 0.1,
+    };
+  });
+  const [p1, p2] = [rng() * 6.28, rng() * 6.28];
+  const n = 72;
+  const pts = Array.from({ length: n }, (_, i) => {
     const a = (i / n) * Math.PI * 2;
-    // Média com os vizinhos: contorno de líquido, sem facetas.
-    const k = r * (v * 0.5 + (rough[(i + 1) % n] + rough[(i + n - 1) % n]) * 0.25);
+    let arm = 0;
+    for (const { angle, length, width } of arms) {
+      const d = Math.atan2(Math.sin(a - angle), Math.cos(a - angle)) / width;
+      arm = Math.max(arm, length * Math.exp(-(Math.abs(d) ** 3)));
+    }
+    const k = r * (0.66 + 0.06 * Math.sin(3 * a + p1) + 0.04 * Math.sin(5 * a + p2) + arm);
     return [s.x + Math.cos(a) * k, s.y + Math.sin(a) * k];
   });
   const body = new Path2D();
@@ -55,7 +67,7 @@ export function shapeSplat(s: Splat, born: number): SplatShape {
   const drops = Array.from({ length: 11 }, (_, i) => {
     const angle = s.angle + (rng() + rng() - 1) * (i < 7 ? 1.1 : Math.PI);
     const d = r * (0.9 + rng() * (SPLAT_REACH - 1.2));
-    const size = r * (0.07 + rng() * 0.17) * (1.5 - d / (r * SPLAT_REACH));
+    const size = r * (0.05 + rng() * rng() * 0.26) * (1.5 - d / (r * SPLAT_REACH));
     const length = size * (1 + rng() * 1.2);
     const drop = { x: s.x + Math.cos(angle) * d, y: s.y + Math.sin(angle) * d, size, length, angle };
     dropsPath.moveTo(drop.x + Math.cos(angle) * length, drop.y + Math.sin(angle) * length);
@@ -127,40 +139,34 @@ export function drawWet(ctx: CanvasRenderingContext2D, s: SplatShape, paint: Pai
   ctx.fillStyle = paint.wet;
   if (s.landed) ctx.fill(s.dropsPath);
 
-  // Pontinho de luz nos respingos maiores
-  ctx.fillStyle = pal.highlight(0.9);
-  for (const d of s.drops) {
-    if (!s.landed || d.size < r * 0.1) continue;
-    ctx.beginPath();
-    ctx.arc(d.x + pal.lx * d.size * 0.4, d.y + pal.ly * d.size * 0.4, d.size * 0.3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
   ctx.clip(s.body);
   if (film) {
     ctx.fillStyle = paint.wet;
-    ctx.fillRect(x - r * 1.2, y - r * 1.2, r * 2.4, r * 2.4);
+    ctx.fillRect(x - r * 1.7, y - r * 1.7, r * 3.4, r * 3.4);
   }
   // Céu refletido: claro do lado da luz, some antes do meio
   const g = ctx.createLinearGradient(x + pal.lx * r, y + pal.ly * r, x - pal.lx * r * 0.25, y - pal.ly * r * 0.25);
-  g.addColorStop(0, pal.highlight(0.55));
+  g.addColorStop(0, pal.highlight(0.36));
   g.addColorStop(1, pal.highlight(0));
   ctx.fillStyle = g;
-  ctx.fillRect(x - r * 1.2, y - r * 1.2, r * 2.4, r * 2.4);
+  ctx.fillRect(x - r * 1.7, y - r * 1.7, r * 3.4, r * 3.4);
   // Quina brilhante
   ctx.save();
   ctx.translate(-pal.lx * 0.75, -pal.ly * 0.75);
-  ctx.strokeStyle = pal.highlight(0.7);
-  ctx.lineWidth = 0.5;
+  ctx.strokeStyle = pal.highlight(0.5);
+  ctx.lineWidth = 0.4;
   ctx.stroke(s.body);
   ctx.restore();
-  // Faixa de luz alongada na direção da luz
-  ctx.translate(x + pal.lx * r * 0.22, y + pal.ly * r * 0.22);
+  // Reflexo alongado na direção da luz, quebrado em lascas como em líquido sobre piso áspero
+  const rng = makeRng(s.splat.seed ^ 0x77);
+  ctx.translate(x + pal.lx * r * 0.2, y + pal.ly * r * 0.2);
   ctx.rotate(pal.angle);
-  for (const [oy, len, wide, alpha] of [[0, 0.5, 0.17, 0.45], [0, 0.4, 0.085, 0.95], [0.27, 0.2, 0.05, 0.75]]) {
-    ctx.fillStyle = pal.highlight(alpha);
+  for (let i = 0; i < 9; i++) {
+    const across = (rng() + rng() - 1) * 0.34;
+    const along = (rng() + rng() - 1) * 0.55;
+    ctx.fillStyle = pal.highlight(0.35 + rng() * 0.55);
     ctx.beginPath();
-    ctx.ellipse(0, oy * r, len * r, wide * r, 0, 0, Math.PI * 2);
+    ctx.ellipse(along * r, across * r, (0.05 + rng() * 0.17) * r, (0.012 + rng() * 0.03) * r, (rng() - 0.5) * 0.5, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();

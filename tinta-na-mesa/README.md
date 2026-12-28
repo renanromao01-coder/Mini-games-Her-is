@@ -35,6 +35,23 @@ sempre a mesma cena: `/simulador?mesa=5&semente=2026&luz=noite&sem=relevo,brilho
 - Eliminação, renascimento e gota bônus só têm o desenho (`ScreenView.onEffect`): as regras vêm na etapa 2 do jogo.
 - As cores dos jogadores são conferidas para daltonismo em `tests/palette.test.ts`.
 
+## Personagem 3D
+
+`render/character3d.ts` monta o jogador de paintball com three.js, renderiza 32 direções x 9 passos numa folha
+de quadros, com a luz do ambiente escolhido, e fecha o WebGL. A geração é fatiada entre os quadros do jogo;
+até terminar, ou se o aparelho não tiver WebGL, vale o desenho 2D (`render/character.ts`).
+
+## Controles
+
+- A tela inteira aceita o dedo: a bolinha nasce onde ele toca e o acompanha.
+- Arrastar anda; arrastar pouco só mira, e soltar atira; toque atira; segurar parado atira sem parar.
+- Um segundo dedo, em qualquer lugar, atira sem parar de andar.
+- A linha pontilhada mostra o tiro já com a mira assistida; fica na cor do jogador quando trava num alvo.
+- Um clarão na borda avisa por onde um tiro está para entrar.
+- Limites em `CONFIG.control`, gesto em `client/src/input/gesture.ts` (com testes).
+
+No celular o simulador abre em "Jogar nesta tela" (`?modo=jogar`; `?modo=mesa` mostra a mesa inteira).
+
 ## Como funciona
 
 - `shared/` tem as regras, sem DOM e determinísticas (passo fixo de 60 Hz). O servidor da etapa 3 usa o
@@ -47,5 +64,5 @@ sempre a mesma cena: `/simulador?mesa=5&semente=2026&luz=noite&sem=relevo,brilho
 
 ## Interpretações da especificação
 
-- Toque na bolinha: vale até o início do tiro contínuo (250 ms), sem a zona morta entre 200 e 250 ms.
+- Toque na bolinha: vale até o início do tiro contínuo (200 ms), sem zona morta entre os dois.
 - Mira assistida: cone de 25° no total (12,5° para cada lado), com correção de no máximo 10°.

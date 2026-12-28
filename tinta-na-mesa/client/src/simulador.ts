@@ -43,6 +43,16 @@ if (LAYOUTS[Number(params.get('mesa') ?? NaN)]) layoutSelect.value = params.get(
 if (params.get('semente')) seedInput.value = params.get('semente')!;
 const without = (params.get('sem') ?? '').split(',');
 
+/** Jogar: a tela da pessoa ocupa o aparelho e a vizinha vira miniatura, no lugar em que estaria na mesa. */
+let playing = params.get('modo') === 'jogar'
+  || (params.get('modo') !== 'mesa' && !params.has('mesa') && matchMedia('(pointer: coarse)').matches);
+const PLAY_LAYOUT: Record<'tall' | 'wide', Slot[]> = {
+  tall: [{ x: 0, y: short, orientation: 'retrato' }, { x: -35, y: 0, orientation: 'paisagem' }],
+  wide: [{ x: 0, y: 0, orientation: 'paisagem' }, { x: long, y: -35, orientation: 'retrato' }],
+};
+const shape = (): 'tall' | 'wide' => (innerHeight > innerWidth ? 'tall' : 'wide');
+let playShape = shape();
+
 const keyboard = new Keyboard();
 const governor = new QualityGovernor();
 const techniques = Object.keys(TECHNIQUES) as Technique[];
@@ -66,9 +76,14 @@ let bots: Bot[] = [];
 function start() {
   $('gap-value').textContent = gapInput.value;
   const seed = Math.floor(Number(seedInput.value)) || 0;
-  world = new World(buildArena(LAYOUTS[Number(layoutSelect.value)].slots, Number(gapInput.value)), seed);
+  document.body.classList.toggle('playing', playing);
+  $('hud').hidden = $('tip').hidden = !playing;
+  playShape = shape();
+  const slots = playing ? PLAY_LAYOUT[playShape] : LAYOUTS[Number(layoutSelect.value)].slots;
+  world = new World(buildArena(slots, Number(gapInput.value)), seed);
   views = world.players.map((p) => new ScreenView(world, p.id, seed, visual));
   bots = world.players.map((p) => new Bot(p.id, seed + p.id));
+  syncPlayers();
   phones = views.map(() => Object.assign(document.createElement('div'), { className: 'phone' }));
   table.replaceChildren(...phones, ...views.map((v) => v.canvas));
   fit();
@@ -76,8 +91,51 @@ function start() {
   showScore();
 }
 
+const isBot = (i: number) => (playing ? i > 0 : (botBoxes[i]?.checked ?? true));
+
+function syncPlayers() {
+  views.forEach((v, i) => {
+    v.human = !isBot(i);
+    v.interactive = !playing || i === 0;
+  });
+}
+
+function place(i: number, scale: number, x: number, y: number, bezel: number) {
+  const r = world.arena.screens[i];
+  views[i].resize(scale);
+  Object.assign(views[i].canvas.style, { left: `${x}px`, top: `${y}px` });
+  Object.assign(phones[i].style, {
+    left: `${x - bezel}px`,
+    top: `${y - bezel}px`,
+    width: `${r.w * scale + 2 * bezel}px`,
+    height: `${r.h * scale + 2 * bezel}px`,
+    borderRadius: `${bezel * 1.6}px`,
+  });
+}
+
+/** Minha tela grande; a vizinha em cima (em pé) ou à direita (deitado). */
+function fitPlay() {
+  const W = table.clientWidth;
+  const H = table.clientHeight;
+  const pad = 8;
+  if (playShape === 'tall') {
+    const mine = Math.min((W - 6) / short, (H * 0.83 - 3 * pad) / long);
+    const other = Math.max(0.3, Math.min((H - mine * long - 3 * pad) / short, (W - 150) / long));
+    const top = (H - mine * long - other * short - 3 * pad) / 2 + pad;
+    place(1, other, (W - other * long) / 2, top, 3);
+    place(0, mine, (W - mine * short) / 2, top + other * short + pad, 3);
+  } else {
+    const mine = Math.min((W * 0.8 - 3 * pad) / long, (H - 2 * pad) / short);
+    const other = Math.max(0.3, Math.min((W - mine * long - 3 * pad) / short, (H - 60 - pad) / long));
+    const left = (W - mine * long - other * short - 3 * pad) / 2 + pad;
+    place(0, mine, left, (H - mine * short) / 2, 3);
+    place(1, other, left + mine * long + pad, 56 + (H - 56 - pad - other * long) / 2, 3);
+  }
+}
+
 /** Encaixa a mesa inteira na área livre, mantendo a proporção real entre os aparelhos. */
 function fit() {
+  if (playing) return fitPlay();
   const s = world.arena.screens;
   const bezel = 5;
   const x0 = Math.min(...s.map((r) => r.x)) - bezel;
@@ -88,16 +146,7 @@ function fit() {
   const ox = (table.clientWidth - w * scale) / 2 - x0 * scale;
   const oy = (table.clientHeight - h * scale) / 2 - y0 * scale;
   s.forEach((r, i) => {
-    views[i].resize(scale);
-    views[i].canvas.style.left = `${ox + r.x * scale}px`;
-    views[i].canvas.style.top = `${oy + r.y * scale}px`;
-    Object.assign(phones[i].style, {
-      left: `${ox + (r.x - bezel) * scale}px`,
-      top: `${oy + (r.y - bezel) * scale}px`,
-      width: `${(r.w + 2 * bezel) * scale}px`,
-      height: `${(r.h + 2 * bezel) * scale}px`,
-      borderRadius: `${8 * scale}px`,
-    });
+    place(i, scale, ox + r.x * scale, oy + r.y * scale, bezel * scale);
   });
 }
 
@@ -113,14 +162,16 @@ function showScore() {
   $('score').innerHTML = world.players
     .map((p) => `<span><i style="background:${hud[p.id]}"></i>${p.hitsGiven} ${p.hitsGiven === 1 ? 'acerto' : 'acertos'}</span>`)
     .join('');
+  $('hud-score').innerHTML = world.players
+    .map((p) => `<span><i style="background:${hud[p.id]}"></i>${p.hitsGiven}</span>`).join('');
 }
 
 function readInput(i: number, now: number): PlayerInput {
   // Da terceira tela em diante não há controle para testar: sempre bot.
-  if (!botBoxes[i]) return bots[i].think(world);
+  if (!KEYMAPS[i]) return bots[i].think(world);
   const ball = views[i].gesture.read(now);
   const keys = keyboard.read(KEYMAPS[i]);
-  if (botBoxes[i].checked) return bots[i].think(world);
+  if (isBot(i)) return bots[i].think(world);
   const moving = keys.mx || keys.my;
   return {
     mx: moving ? keys.mx : ball.mx,
@@ -207,7 +258,20 @@ document.querySelector('header')!.addEventListener('pointerup', () => setTimeout
   if (!(document.activeElement as HTMLElement | null)?.matches('select, [type=number]')) (document.activeElement as HTMLElement | null)?.blur();
 }));
 layoutSelect.addEventListener('change', () => layoutSelect.blur());
-new ResizeObserver(() => fit()).observe(table);
+new ResizeObserver(() => (playing && playShape !== shape() ? start() : fit())).observe(table);
+botBoxes.forEach((b) => b.addEventListener('change', syncPlayers));
+$('play').addEventListener('click', () => {
+  playing = true;
+  start();
+  // Nem todo navegador permite tela cheia; sem ela o jogo funciona igual.
+  document.documentElement.requestFullscreen?.().catch(() => {});
+});
+$('menu').addEventListener('click', () => {
+  playing = false;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  start();
+});
+table.addEventListener('pointerdown', () => setTimeout(() => { $('tip').hidden = true; }, 2500));
 
 start();
 requestAnimationFrame(frame);

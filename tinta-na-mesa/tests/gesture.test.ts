@@ -5,7 +5,7 @@ describe('bolinha de controle', () => {
   it('toque rápido dá um tiro só', () => {
     const g = new BallGesture();
     g.down(0, 0, 0);
-    g.move(8, 0);
+    g.move(6, 0);
     g.up(150);
     expect(g.read(151)).toEqual({ mx: 0, my: 0, firing: false, tap: true });
     expect(g.read(152).tap).toBe(false);
@@ -14,7 +14,7 @@ describe('bolinha de controle', () => {
   it('segurar parada atira sem parar, e soltar não dá tiro extra', () => {
     const g = new BallGesture();
     g.down(0, 0, 0);
-    expect(g.read(200).firing).toBe(false);
+    expect(g.read(150).firing).toBe(false);
     expect(g.read(260).firing).toBe(true);
     g.up(500);
     expect(g.read(501)).toMatchObject({ firing: false, tap: false });
@@ -24,7 +24,7 @@ describe('bolinha de controle', () => {
     const g = new BallGesture();
     g.down(0, 0, 0);
     expect(g.read(300).firing).toBe(true);
-    g.move(20, 0);
+    g.move(26, 0);
     const slow = g.read(310);
     expect(slow.firing).toBe(false);
     g.move(200, 0);
@@ -34,5 +34,35 @@ describe('bolinha de controle', () => {
     expect(fast.mx).toBe(1);
     g.up(330);
     expect(g.read(331)).toEqual({ mx: 0, my: 0, firing: false, tap: false });
+  });
+
+  it('arrastar pouco só mira, e soltar atira nessa direção', () => {
+    const g = new BallGesture();
+    g.down(0, 0, 0);
+    g.move(0, 15);
+    expect(g.read(20).my).toBeLessThan(0.02);
+    g.up(40);
+    const shot = g.read(41);
+    expect(shot.tap).toBe(true);
+    expect(shot.my).toBeGreaterThan(0);
+  });
+
+  it('segundo dedo atira sem parar de andar', () => {
+    const g = new BallGesture();
+    g.down(0, 0, 0);
+    g.move(60, 0);
+    g.triggerDown(100);
+    expect(g.read(101)).toMatchObject({ mx: 1, tap: true, firing: false });
+    expect(g.read(400)).toMatchObject({ mx: 1, tap: false, firing: true });
+    g.triggerUp();
+    expect(g.read(401).firing).toBe(false);
+  });
+
+  it('a bolinha acompanha o dedo, e inverter responde na hora', () => {
+    const g = new BallGesture();
+    g.down(0, 0, 0);
+    g.move(300, 0);
+    g.move(200, 0);
+    expect(g.read(50).mx).toBeLessThan(0);
   });
 });

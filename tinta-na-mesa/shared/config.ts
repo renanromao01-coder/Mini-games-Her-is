@@ -41,19 +41,28 @@ export const CONFIG = {
   },
 
   /** Gesto da bolinha, em pixels de tela e milissegundos. */
-  control: { dragPx: 12, fullSpeedPx: 44, holdMs: 250, minSpeed: 0.25 },
+  control: {
+    /** Até aqui é toque; daqui a `walkPx` só vira a mira; depois anda. */
+    dragPx: 9,
+    walkPx: 20,
+    fullSpeedPx: 46,
+    /** Além disto a bolinha acompanha o dedo. */
+    followPx: 54,
+    holdMs: 200,
+    minSpeed: 0.35,
+  },
 
   /** Só aparência: nada aqui muda a simulação. */
   visual: {
     /**
      * Níveis de qualidade: limite do devicePixelRatio, pontos de textura do piso por unidade de
      * mundo, atualizações do brilho molhado por segundo, máximo de manchas molhadas por tela,
-     * fração das partículas e teto delas por tela.
+     * fração das partículas, teto delas por tela e lado do quadro do personagem 3D em pontos.
      */
     quality: {
-      alto: { maxDpr: 2, floorTexels: 6, wetHz: 3, maxWet: 140, particles: 1, maxParticles: 600 },
-      medio: { maxDpr: 1.5, floorTexels: 4, wetHz: 2, maxWet: 80, particles: 0.6, maxParticles: 320 },
-      baixo: { maxDpr: 1, floorTexels: 3, wetHz: 1.5, maxWet: 45, particles: 0.3, maxParticles: 160 },
+      alto: { maxDpr: 2, floorTexels: 6, wetHz: 3, maxWet: 140, particles: 1, maxParticles: 600, characterPx: 176 },
+      medio: { maxDpr: 1.5, floorTexels: 4, wetHz: 2, maxWet: 80, particles: 0.6, maxParticles: 320, characterPx: 128 },
+      baixo: { maxDpr: 1, floorTexels: 3, wetHz: 1.5, maxWet: 45, particles: 0.3, maxParticles: 160, characterPx: 96 },
     },
     /** Média de fps, em `windowSec` segundos, abaixo da qual a qualidade desce um nível. */
     autoQuality: { minFps: 50, windowSec: 2 },
@@ -70,7 +79,7 @@ export const CONFIG = {
       /** Lado de cada placa, em unidades de mundo. */
       slabSize: 66,
       /** Fração das placas que têm rachadura. */
-      crackChance: 0.3,
+      crackChance: 0.5,
     },
 
     /** Volume 2.5D dos obstáculos e espessura da tinta. Intensidades: 0 = plano, 1 = padrão. */
@@ -79,9 +88,9 @@ export const CONFIG = {
     /** Brilho especular por material, de 0 (fosco) a 1 (espelhado). O concreto não recebe brilho. */
     gloss: {
       enabled: true,
-      paint: 1,
-      wood: 0.35,
-      metal: 0.9,
+      paint: 0.8,
+      wood: 0.15,
+      metal: 0.55,
       helmet: 0.85,
       /** A tinta fica espelhada por `wetSec` e termina de secar em `drySec` segundos. */
       wetSec: 3,
@@ -151,6 +160,14 @@ export const CONFIG = {
       flashSec: 0.09,
     },
 
+    /** Personagem 3D pré-renderizado; desligado ou sem WebGL, usa o desenho 2D. */
+    character3d: { enabled: true },
+
+    /** Comprimento da linha de mira, em unidades. */
+    aimLength: 58,
+    /** Aviso na borda: distância em que o tiro começa a avisar e tamanho do clarão. */
+    incoming: { reach: 60, size: 9 },
+
     /** Sensação de velocidade. */
     motion: {
       enabled: true,
@@ -167,7 +184,7 @@ export const CONFIG = {
        * Tons dos jogadores, na ordem de COLORS. Amarelo mais claro e verde mais escuro que os
        * originais: para daltônicos os dois só se separam pela luminosidade (tests/palette.test.ts).
        */
-      playerColors: ['#ff1f8f', '#00bfe6', '#ffdc2e', '#55b400'],
+      playerColors: ['#f5188a', '#00a9d6', '#f7cf22', '#4ca200'],
       presets: {
         fimDeTarde: { contrast: 1.07, saturation: 1.1, temperature: 0.05, vignette: 0.1 },
         meioDia: { contrast: 1.06, saturation: 1.08, temperature: 0, vignette: 0.08 },

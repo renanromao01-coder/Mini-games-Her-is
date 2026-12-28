@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLORS, CONFIG, type LightPreset } from '../shared/config';
+import { CONCRETE } from '../client/src/render/floor';
 import { Palette, type RGB } from '../client/src/render/palette';
 import { TECHNIQUES, type VisualSettings } from '../client/src/render/quality';
 
@@ -38,7 +39,7 @@ describe('cores dos jogadores', () => {
       it(`${preset}, ${vision}: distintas entre si e do piso`, () => {
         const pal = new Palette(settings(preset));
         const colors: [string, RGB][] = pal.paints.map((p, i) => [COLORS[i].id, p.rgb]);
-        colors.push(['piso', pal.material([226, 225, 220])]);
+        colors.push(['piso', pal.material(CONCRETE)]);
         const pairs = colors.flatMap(([a, x], i) => colors.slice(i + 1).map(([b, y]) => [`${a}/${b}`, distance(x, y, matrix)] as const));
         const close = pairs.filter(([, d]) => d < 20);
         if (process.env.VER) console.log(preset, vision, pairs.map(([n, d]) => `${n}=${d.toFixed(0)}`).join(' '));

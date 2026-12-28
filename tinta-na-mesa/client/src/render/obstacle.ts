@@ -11,9 +11,9 @@ import { obstaclePath } from './scenery';
 
 const V = CONFIG.visual;
 const BEVEL = { caixote: 1.7, barreira: 2.1, barril: 1.5 } as const;
-const WOOD: RGB = [196, 141, 86];
+const WOOD: RGB = [138, 106, 74];
 const CONCRETE: RGB = [158, 160, 165];
-const METAL: RGB = [88, 104, 136];
+const METAL: RGB = [78, 88, 96];
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -87,7 +87,7 @@ export function obstacleEdges(ctx: Ctx, o: Obstacle, pal: Palette, painted = fal
     const cy = o.y + o.h / 2;
     const r = o.w / 2 - BEVEL.barril;
     ctx.lineWidth = 0.55;
-    ctx.strokeStyle = pal.highlight(0.75 * k);
+    ctx.strokeStyle = pal.highlight(0.4 * k);
     ctx.beginPath();
     ctx.arc(cx, cy, r, pal.angle - 1.2, pal.angle + 1.2);
     ctx.stroke();
@@ -104,12 +104,12 @@ export function obstacleEdges(ctx: Ctx, o: Obstacle, pal: Palette, painted = fal
       [0, -1, x, y, r, y], [1, 0, r, y, r, d], [0, 1, r, d, x, d], [-1, 0, x, d, x, y],
     ]) {
       const facing = nx * pal.lx + ny * pal.ly;
-      ctx.strokeStyle = facing > 0 ? pal.highlight((0.3 + 0.55 * facing) * k) : pal.shadow((0.15 + 0.4 * -facing) * k);
+      ctx.strokeStyle = facing > 0 ? pal.highlight((0.12 + 0.36 * facing) * k) : pal.shadow((0.15 + 0.4 * -facing) * k);
       line(ctx, x1, y1, x2, y2);
     }
   }
-  ctx.strokeStyle = 'rgba(28,24,38,.8)';
-  ctx.lineWidth = 0.75;
+  ctx.strokeStyle = 'rgba(20,18,24,.6)';
+  ctx.lineWidth = 0.35;
   obstaclePath(ctx, o);
   ctx.stroke();
   ctx.restore();
@@ -124,13 +124,13 @@ function crateTop(ctx: Ctx, o: Obstacle, b: number, pal: Palette, gloss: boolean
   for (let i = 0; i < planks; i++) {
     const top = y + (h * i) / planks;
     const tall = h / planks;
-    ctx.fillStyle = rgba(pal.material(mix(WOOD, [225, 178, 122], 0.35 + rng() * 0.5)));
+    ctx.fillStyle = rgba(pal.material(mix(WOOD, [168, 134, 96], 0.2 + rng() * 0.5)));
     ctx.fillRect(x, top, w, tall);
     // Veios
     ctx.lineWidth = 0.2;
     for (let v = 0; v < 4; v++) {
       const vy = top + tall * (0.15 + rng() * 0.7);
-      ctx.strokeStyle = pal.css('#8a5a30', 0.3 + rng() * 0.3);
+      ctx.strokeStyle = pal.css('#4c3420', 0.35 + rng() * 0.3);
       ctx.beginPath();
       ctx.moveTo(x, vy);
       ctx.bezierCurveTo(x + w * 0.3, vy + (rng() - 0.5) * 1.6, x + w * 0.6, vy + (rng() - 0.5) * 1.6, x + w, vy + (rng() - 0.5));
@@ -147,15 +147,15 @@ function crateTop(ctx: Ctx, o: Obstacle, b: number, pal: Palette, gloss: boolean
     ctx.lineWidth = width;
     ctx.strokeStyle = pal.shadow(0.45);
     line(ctx, x1 - pal.lx * 0.6, y1 - pal.ly * 0.6, x2 - pal.lx * 0.6, y2 - pal.ly * 0.6);
-    ctx.strokeStyle = pal.css('#dcab74');
+    ctx.strokeStyle = pal.css('#a37f58');
     line(ctx, x1, y1, x2, y2);
     const len = Math.hypot(x2 - x1, y2 - y1);
     let nx = -(y2 - y1) / len;
     let ny = (x2 - x1) / len;
     if (nx * pal.lx + ny * pal.ly < 0) [nx, ny] = [-nx, -ny];
     const off = width / 2 - 0.15;
-    ctx.lineWidth = 0.3;
-    ctx.strokeStyle = pal.highlight(0.6);
+    ctx.lineWidth = 0.22;
+    ctx.strokeStyle = pal.highlight(0.35);
     line(ctx, x1 + nx * off, y1 + ny * off, x2 + nx * off, y2 + ny * off);
   };
   const m = 0.9;
@@ -191,10 +191,10 @@ function sheen(ctx: Ctx, o: Obstacle, pal: Palette, alpha: number) {
 function barrierTop(ctx: Ctx, o: Obstacle, b: number, pal: Palette, rng: Rng) {
   const horizontal = o.w > o.h;
   const long = Math.max(o.w, o.h);
-  ctx.fillStyle = pal.css('#c3c4c4');
+  ctx.fillStyle = pal.css('#a9a9a6');
   ctx.fillRect(o.x, o.y, o.w, o.h);
   // Faixas pintadas, já gastas
-  ctx.fillStyle = pal.css('#59606e', 0.75);
+  ctx.fillStyle = pal.css('#4a4d54', 0.6);
   for (let d = 1; d < long; d += 7.5) {
     ctx.beginPath();
     if (horizontal) {
@@ -248,7 +248,7 @@ function barrel(ctx: Ctx, o: Obstacle, pal: Palette, gloss: boolean, rng: Rng) {
   };
   // Lateral arredondada e tampa um pouco funda: o degradê se inverte dentro dela
   disc(R, across(R, faceColor(pal, METAL, 1), faceColor(pal, METAL, -1)));
-  disc(r, rgba(mix(pal.material(METAL), [255, 255, 255], 0.16)));
+  disc(r, rgba(mix(pal.material(METAL), [255, 255, 255], 0.08)));
 
   // Faixas pintadas na tampa
   ctx.save();
@@ -258,13 +258,13 @@ function barrel(ctx: Ctx, o: Obstacle, pal: Palette, gloss: boolean, rng: Rng) {
   const turn = rng() * Math.PI;
   ctx.translate(cx, cy);
   ctx.rotate(turn);
-  ctx.fillStyle = pal.css('#e9e6dc', 0.85);
+  ctx.fillStyle = pal.css('#cfcabb', 0.5);
   ctx.fillRect(-R, -1.9, 2 * R, 1.3);
   ctx.fillRect(-R, 0.6, 2 * R, 1.3);
   ctx.restore();
 
   // Ferrugem subindo pela borda
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 22; i++) {
     const a = turn + (rng() - 0.5) * 2.6 + (i % 2 ? Math.PI : 0);
     const d = r * (0.72 + rng() * 0.4);
     ctx.fillStyle = pal.css(rng() < 0.5 ? '#8a4a25' : '#6d3a22', 0.35 + rng() * 0.35);

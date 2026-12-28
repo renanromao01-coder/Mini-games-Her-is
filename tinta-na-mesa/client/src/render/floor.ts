@@ -10,7 +10,8 @@ import { hash2, layeredNoise } from './noise';
  */
 
 const F = CONFIG.visual.floor;
-const BASE = [226, 225, 220];
+/** Tom médio do concreto. */
+export const CONCRETE: [number, number, number] = [198, 197, 192];
 /** Cor final para cada nível de tom: a luz entra por uma tabela, sem custo por ponto. */
 type ToneMap = (color: RGB) => RGB;
 const TONE_RANGE = 160;
@@ -52,7 +53,7 @@ function toneAt(x: number, y: number, seed: number): number {
     Math.abs(sx - Math.round(sx)), Math.abs(sy - Math.round(sy)),
   );
   const dirt = (1 - smooth(0, 5, edge)) * F.joints;
-  return (wide * 46 - stain * 13 + slab * 9) * F.noise * F.tone - dirt * 6;
+  return (wide * 62 - stain * 26 + slab * 13) * F.noise * F.tone - dirt * 13;
 }
 
 /** Imagem do ruído (manchas de tom e granulado) para um recorte da arena. */
@@ -60,7 +61,7 @@ export function floorPixels(rect: Rect, seed: number, texels: number, map: ToneM
   const lut = Array.from({ length: TONE_RANGE * 2 + 1 }, (_, i) => {
     const tone = i - TONE_RANGE;
     // Sombra um pouco mais fria, luz um pouco mais quente
-    return map([BASE[0] + tone, BASE[1] + tone, BASE[2] + tone * 0.9]);
+    return map([CONCRETE[0] + tone, CONCRETE[1] + tone, CONCRETE[2] + tone * 0.9]);
   });
   const x0 = Math.floor(rect.x) - MARGIN;
   const y0 = Math.floor(rect.y) - MARGIN;
@@ -78,7 +79,7 @@ export function floorPixels(rect: Rect, seed: number, texels: number, map: ToneM
   const height = h * texels;
   const data = new Uint8ClampedArray(width * height * 4);
   const grainSeed = seed + 9176;
-  const grainAmount = 17 * F.noise * F.grain;
+  const grainAmount = 24 * F.noise * F.grain;
   const k = COARSE / texels;
   for (let py = 0, o = 0; py < height; py++) {
     const cy = py * k;

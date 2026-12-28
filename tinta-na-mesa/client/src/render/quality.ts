@@ -7,6 +7,7 @@ export const TECHNIQUES = {
   brilho: { name: 'Brilho e secagem', enabled: CONFIG.visual.gloss.enabled },
   oclusao: { name: 'Oclusão', enabled: CONFIG.visual.occlusion.enabled },
   luz: { name: 'Luz global', enabled: CONFIG.visual.light.enabled },
+  modelo: { name: 'Personagem 3D', enabled: CONFIG.visual.character3d.enabled },
   particulas: { name: 'Partículas', enabled: CONFIG.visual.particles.enabled },
   feixes: { name: 'Feixes de luz', enabled: CONFIG.visual.beams.enabled },
   movimento: { name: 'Velocidade', enabled: CONFIG.visual.motion.enabled },

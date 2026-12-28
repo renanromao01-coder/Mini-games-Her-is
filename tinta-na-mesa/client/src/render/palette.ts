@@ -42,6 +42,9 @@ export class Palette {
   /** Noite com refletores em vez de sol. */
   readonly lamps: boolean;
   readonly vignette: number;
+  /** Cor da luz principal (maior canal = 1) e força dela, para o modelo 3D. */
+  readonly keyColor: number[];
+  readonly keyPower: number;
   readonly paints: Paint[];
   /** Cores do HUD: levemente aquecidas ou esfriadas, sempre claras. */
   readonly hud: string[];
@@ -56,6 +59,8 @@ export class Palette {
     this.grade = settings.on.cor ? grade : null;
     this.vignette = settings.on.cor ? grade.vignette : 0;
     this.lamps = env.lamps;
+    this.keyPower = Math.min(1, Math.max(...env.key));
+    this.keyColor = env.key.map((v) => v / Math.max(...env.key));
     this.key = `${settings.on.luz ? settings.preset : 'neutra'}/${settings.on.cor}`;
     this.angle = (env.azimuthDeg * Math.PI) / 180;
     this.lx = Math.cos(this.angle);

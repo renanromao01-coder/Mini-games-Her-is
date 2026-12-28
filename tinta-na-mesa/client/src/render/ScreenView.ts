@@ -1,10 +1,12 @@
 import { COLORS, CONFIG } from '../../../shared/config';
-import { clamp, type Rect } from '../../../shared/geometry';
+import { angleDiff, clamp, type Rect } from '../../../shared/geometry';
 import type { Obstacle } from '../../../shared/obstacles';
 import type { Shot, World, WorldEvent } from '../../../shared/world';
 import { BallGesture } from '../input/gesture';
+import { drawAimLine, drawIncoming } from './aim';
 import { Beams, drawMuzzleFlash } from './beams';
 import { drawCharacter, makeStain, type Stain } from './character';
+import { characterSheet, sheetCell, sheetCellSize } from './characterSheets';
 import { ConcreteFloor } from './floor';
 import { bakeStreaks, drawBlast, drawGhosts, drawStreak, type Ghost } from './motion';
 import { drawObstacleRelief, obstacleEdges } from './obstacle';
@@ -22,6 +24,10 @@ import { drawWet, paintFlat, paintThick, shapeSplat, SPLAT_REACH, wetness, type 
 export class ScreenView {
   readonly canvas = document.createElement('canvas');
   readonly gesture = new BallGesture();
+  /** Quem joga nesta tela é uma pessoa: mostra a linha de mira. */
+  human = true;
+  /** Na miniatura da vizinha não há controle. */
+  interactive = true;
   private readonly ctx = this.canvas.getContext('2d')!;
   /** Camadas persistentes, redesenhadas só quando algo muda nelas. */
   private readonly floor = layer(); // piso com as manchas
@@ -32,6 +38,9 @@ export class ScreenView {
   private readonly wetTop = layer(); // o mesmo, em cima dos obstáculos
   private readonly particles = new Particles();
   private readonly beams: Beams;
+  private sheet: HTMLCanvasElement | null = null;
+  /** Rascunho onde o quadro 3D recebe as manchas antes de ir para a tela. */
+  private readonly sprite = layer();
   private streaks: HTMLCanvasElement[] = [];
   /** Manchas cujos respingos ainda estão voando. */
   private flying: SplatShape[] = [];
@@ -54,6 +63,8 @@ export class ScreenView {
   private dpr = 1;
   private walk = 0;
   private recoil = 0;
+  /** Ângulo desenhado, que alcança o real em poucos quadros. */
+  private facing: number;
   private flash = 0;
 
   constructor(
@@ -64,6 +75,7 @@ export class ScreenView {
     private readonly visual: VisualSettings,
   ) {
     this.rect = world.arena.screens[id];
+    this.facing = world.players[id].angle;
     this.concrete = new ConcreteFloor(this.rect, seed);
     this.beams = new Beams(this.rect, seed);
     this.actors = world.players.map((p) => ({ x: p.x, y: p.y, angle: p.angle, dust: 0, turned: -1, ghosts: [], flashAt: -1, flashAngle: 0 }));
@@ -87,7 +99,14 @@ export class ScreenView {
     this.streaks = bakeStreaks(this.pal, this.scale);
     this.particles.setup(this.pal, CONFIG.visual.quality[this.visual.quality]);
     this.characterShade = characterShade(this.pal, this.scale, this.visual.on.oclusao);
+    this.loadSheet();
     this.repaint();
+  }
+
+  private loadSheet() {
+    const cell = CONFIG.visual.quality[this.visual.quality].characterPx;
+    this.sheet = this.visual.on.modelo ? characterSheet(this.pal, this.id, cell, () => this.loadSheet()) : null;
+    this.sprite.canvas.width = this.sprite.canvas.height = cell;
   }
 
   clearPaint() {
@@ -210,6 +229,7 @@ export class ScreenView {
 
     const moved = Math.hypot(me.x - me.prevX, me.y - me.prevY) * CONFIG.tickRate;
     this.walk = moved > 1 ? this.walk + moved * dt * 0.42 : 0;
+    this.facing += angleDiff(this.facing, me.angle) * (1 - Math.exp(-dt * 28));
     this.recoil = Math.max(0, this.recoil - dt * 9);
     this.flash = Math.max(0, this.flash - dt * 5);
 
@@ -238,10 +258,12 @@ export class ScreenView {
 
     // Ainda dentro do personagem, o tiro passa por baixo dele; depois fica acima de tudo.
     for (const s of world.shots) if (s.travelled < 9) this.drawShot(s, mix(s.prevX, s.x), mix(s.prevY, s.y));
-
-
-    drawCharacter(ctx, {
-      x: mix(me.prevX, me.x), y: mix(me.prevY, me.y), angle: me.angle, color: this.id,
+    if (this.human) drawAimLine(ctx, world, me, mix(me.prevX, me.x), mix(me.prevY, me.y), pal);
+    const mx = mix(me.prevX, me.x);
+    const my = mix(me.prevY, me.y);
+    if (this.sheet) this.drawModel(mx, my);
+    else drawCharacter(ctx, {
+      x: mx, y: my, angle: this.facing, color: this.id,
       walk: this.walk, recoil: this.recoil, flash: this.flash, stains: this.stains,
     }, pal, this.visual.on.brilho);
 
@@ -251,7 +273,49 @@ export class ScreenView {
     this.camera(ctx);
     this.particles.drawDrops(ctx, this.clock);
     for (const s of world.shots) if (s.travelled >= 9) this.drawShot(s, mix(s.prevX, s.x), mix(s.prevY, s.y));
-    this.drawBall();
+    drawIncoming(ctx, world, this.id, pal);
+    if (this.interactive) this.drawBall();
+  }
+
+  /** Quadro 3D da direção e do passo atuais, com a tinta levada por cima. */
+  private drawModel(x: number, y: number) {
+    const { ctx, sprite, pal, facing } = this;
+    const px = sprite.canvas.width;
+    const size = sheetCellSize();
+    const [column, row] = sheetCell(facing, this.walk, this.walk > 0);
+    sprite.setTransform(1, 0, 0, 1, 0, 0);
+    sprite.globalCompositeOperation = 'source-over';
+    sprite.clearRect(0, 0, px, px);
+    sprite.drawImage(this.sheet!, column * px, row * px, px, px, 0, 0, px, px);
+    // Só pinta onde há personagem.
+    sprite.globalCompositeOperation = 'source-atop';
+    sprite.setTransform(px / size, 0, 0, px / size, px / 2, px / 2);
+    sprite.rotate(facing);
+    for (const s of this.stains) {
+      sprite.fillStyle = pal.paints[s.color].wet;
+      sprite.globalAlpha = 0.9;
+      sprite.beginPath();
+      sprite.arc(s.x * 0.85, s.y * 0.85, s.r * 0.75, 0, Math.PI * 2);
+      sprite.arc(s.x * 0.85 + s.r, s.y * 0.85 + s.r * 0.6, s.r * 0.35, 0, Math.PI * 2);
+      sprite.fill();
+    }
+    sprite.globalAlpha = this.flash * 0.7;
+    sprite.fillStyle = '#fff';
+    sprite.fillRect(-size, -size, 2 * size, 2 * size);
+    sprite.globalAlpha = 1;
+
+    // Anel no chão com a cor do jogador: acha o personagem no meio da tinta sem contorno de desenho.
+    const feet = y + 2.6;
+    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = 'rgba(12,12,16,.5)';
+    ctx.beginPath();
+    ctx.ellipse(x, feet, 5.6, 4.6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 0.4;
+    ctx.strokeStyle = pal.hud[this.id];
+    ctx.stroke();
+    const back = this.recoil * 0.9;
+    ctx.drawImage(sprite.canvas, x - size / 2 - Math.cos(facing) * back, y - size / 2 - Math.sin(facing) * back, size, size);
   }
 
   /** O tiro: o risco mostra de onde vem, a cabeça mostra exatamente onde está. */
@@ -275,15 +339,15 @@ export class ScreenView {
       ctx.globalAlpha = 1;
     }
     ctx.fillStyle = paint.wet;
-    ctx.strokeStyle = 'rgba(28,24,38,.85)';
-    ctx.lineWidth = 0.45;
+    ctx.strokeStyle = 'rgba(12,12,16,.5)';
+    ctx.lineWidth = 0.25;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.fillStyle = 'rgba(255,255,255,.7)';
     ctx.beginPath();
-    ctx.arc(x + pal.lx * 0.5, y + pal.ly * 0.5, 0.5, 0, Math.PI * 2);
+    ctx.arc(x + pal.lx * 0.6, y + pal.ly * 0.6, 0.35, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -415,37 +479,49 @@ export class ScreenView {
   /** Centro e raio da bolinha, em px de CSS dentro do canvas. */
   private ball() {
     const css = this.scale / this.dpr;
-    const r = clamp(10 * css, 24, 40);
+    const r = clamp(9 * css, 26, 38);
     const pad = r * 1.35;
+    // Em uso, fica onde o dedo tocou; solta, descansa no canto.
+    if (this.gesture.active) return { x: this.gesture.originX, y: this.gesture.originY, r };
     return { x: this.rect.w * css - pad, y: this.rect.h * css - pad, r };
   }
 
+  /** A tela inteira aceita o dedo: o primeiro vira a bolinha, o segundo é o gatilho. */
   private bindBall() {
     const g = this.gesture;
     const c = this.canvas;
-    let pointer: number | null = null;
+    let ball: number | null = null;
+    let trigger: number | null = null;
+    let box = c.getBoundingClientRect();
     c.addEventListener('pointerdown', (e) => {
-      const b = this.ball();
-      const box = c.getBoundingClientRect();
-      const d = Math.hypot(e.clientX - box.left - b.x, e.clientY - box.top - b.y);
-      if (pointer !== null || d > b.r * 1.35) return;
-      pointer = e.pointerId;
-      c.setPointerCapture(pointer);
-      g.down(e.clientX, e.clientY, performance.now());
+      if (!this.interactive || e.button !== 0) return;
+      e.preventDefault();
+      const now = performance.now();
+      if (ball === null) {
+        box = c.getBoundingClientRect();
+        ball = e.pointerId;
+        g.down(e.clientX - box.left, e.clientY - box.top, now);
+      } else if (trigger === null) {
+        trigger = e.pointerId;
+        g.triggerDown(now);
+      } else return;
+      c.setPointerCapture(e.pointerId);
     });
     c.addEventListener('pointermove', (e) => {
-      if (e.pointerId === pointer) g.move(e.clientX, e.clientY);
+      if (e.pointerId === ball) g.move(e.clientX - box.left, e.clientY - box.top);
     });
-    c.addEventListener('pointerup', (e) => {
-      if (e.pointerId !== pointer) return;
-      pointer = null;
-      g.up(performance.now());
-    });
-    c.addEventListener('pointercancel', (e) => {
-      if (e.pointerId !== pointer) return;
-      pointer = null;
-      g.cancel();
-    });
+    const release = (e: PointerEvent, cancelled: boolean) => {
+      if (e.pointerId === ball) {
+        ball = null;
+        if (cancelled) g.cancel();
+        else g.up(performance.now());
+      } else if (e.pointerId === trigger) {
+        trigger = null;
+        g.triggerUp();
+      }
+    };
+    c.addEventListener('pointerup', (e) => release(e, false));
+    c.addEventListener('pointercancel', (e) => release(e, true));
     c.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
@@ -457,31 +533,25 @@ export class ScreenView {
     const k = d ? Math.min(d, b.r * 0.55) / d : 0;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    ctx.fillStyle = 'rgba(36,31,48,.16)';
-    ctx.strokeStyle = 'rgba(36,31,48,.35)';
+    ctx.fillStyle = 'rgba(14,15,18,.34)';
+    ctx.strokeStyle = 'rgba(255,255,255,.55)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(b.x, b.y, b.r * 1.15, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Anel claro: a bolinha se destaca do piso escuro da noite e da tinta da mesma cor.
-    ctx.strokeStyle = 'rgba(255,255,255,.6)';
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, b.r * 1.15 - 1.5, 0, Math.PI * 2);
-    ctx.stroke();
 
     const x = b.x + g.dx * k;
     const y = b.y + g.dy * k;
-    ctx.globalAlpha = g.active ? 0.97 : 0.85;
     ctx.fillStyle = color;
+    ctx.globalAlpha = g.active ? 0.95 : 0.8;
     ctx.beginPath();
-    ctx.arc(x, y, b.r * (g.active ? 0.72 : 0.78), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.6)';
-    ctx.beginPath();
-    ctx.ellipse(x - b.r * 0.25, y - b.r * 0.32, b.r * 0.2, b.r * 0.12, -0.6, 0, Math.PI * 2);
+    ctx.arc(x, y, b.r * 0.66, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(14,15,18,.7)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
 }
 
