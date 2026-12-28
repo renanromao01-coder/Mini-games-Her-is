@@ -86,7 +86,7 @@ poucas poses por vez, começando pelas paradas; até elas saírem, ou se o apare
   arrastar (correr), deslize rápido (mergulho; para a rede, devolve direto), tocar perto da rede (bloqueio).
 - Atletas provisórios até chegarem os modelos de `docs/personagem-3d.md`. `volei/formas.ts` descreve o corpo,
   `volei/corpo.ts` esculpe e `npm run atletas` grava `volei/corpos.json` (rodar ao mudar as formas).
-  `volei/athlete.ts` anima com molas: poses, passada, pés no chão, olhar na bola.
+  `volei/athlete.ts` anima com molas; os pés pisam num ponto da quadra e ficam presos ali, e o joelho sai deles.
 - A bola é um disco de frente para a câmera com a esfera calculada no shader: esfera comum estica na borda da tela.
 - Duas pessoas no mesmo aparelho usam a vista de cima, com a quadra inteira.
 
