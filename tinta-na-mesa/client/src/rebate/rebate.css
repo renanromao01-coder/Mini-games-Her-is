@@ -1,0 +1,34 @@
+.rebate-stage { touch-action: none; background: #2b1420; }
+.arena { position: absolute; inset: 0; touch-action: none; }
+.arena canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.rally { display: grid; justify-items: center; min-width: 76px; padding: 2px 14px 4px; border: 3px solid #2b1420; border-radius: 14px; background: var(--heat, #fff); color: #2b1420; font-weight: 900; font-variant-numeric: tabular-nums; }
+.rally b { font-size: 27px; line-height: 28px; }
+.rally small { font-size: 13px; line-height: 13px; font-weight: 700; }
+.rally.up { animation: rally .3s both; }
+@keyframes rally { 40% { scale: 1.28; rotate: -5deg; } }
+.pads { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: var(--h); display: flex; justify-content: space-between; gap: 8px; padding: 0 10px max(10px, env(safe-area-inset-bottom)); pointer-events: none; }
+.pads.p1 { bottom: auto; top: 0; transform: rotate(180deg); padding-bottom: 10px; }
+.pad { flex: 1; display: grid; place-items: center; align-content: center; gap: 2px; border: 2px dashed #ffffff66; border-radius: 20px; color: #fff; text-align: center; font-size: 15px; font-weight: 600; line-height: 1.25; }
+.pad b { font-size: 18px; }
+.pads.quiet .pad > * { visibility: hidden; }
+.pads.quiet .pad { border-color: #ffffff30; }
+.super { align-self: end; position: relative; flex: 0 0 92px; height: 92px; display: grid; place-items: center; align-content: center; gap: 1px; padding: 0 2px; overflow: hidden; border: 3px solid #2b1420; border-radius: 26px; background: #ffffff33; color: #2b1420; pointer-events: auto; touch-action: none; }
+.super::before { content: ''; position: absolute; inset: 0; background: #ffd23c; transform-origin: bottom; transform: scaleY(var(--k, 0)); }
+.super > * { position: relative; }
+.super svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.super small { font-size: 13px; font-weight: 800; line-height: 1; }
+.super.ready { animation: super .7s infinite alternate; }
+.super.on { background: #fff; box-shadow: 0 0 0 4px #ffd23c; }
+.super.on::before { opacity: .25; }
+@keyframes super { to { scale: 1.07; } }
+.rebate-stage .pads.p1 .super { height: 80px; }
+.lento::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; box-shadow: inset 0 0 90px 30px #2f7dffb0; }
+.rebate-stage .hud.low { inset: auto 8px calc(var(--h) + 4px); }
+.rebate-stage .hud.low .signal { top: auto; bottom: calc(100% + 2px); }
+.rebate-stage .pop.flip { transform: rotate(180deg); }
+.rebate-stage .hint { bottom: 40%; }
+@media (prefers-reduced-motion: reduce) { .rally.up, .super.ready { animation: none; } }
+/* Duas pessoas no mesmo celular: botões no meio, fora do alcance dos polegares dos dois. */
+.rebate-stage .hud.mid { inset: 50% 4px auto; transform: translateY(-50%); }
+.rebate-stage .hud.mid .rally { display: none; }
+@media (max-height: 560px) { .super { height: 78px; } }

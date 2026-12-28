@@ -1,0 +1,41 @@
+.disc-score { display: flex; align-items: baseline; gap: 12px; padding: 0 16px; border-radius: 14px; background: #0b0d12a6; font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 46px; }
+.disc-score i { font-style: normal; font-size: 16px; color: #9aa0ae; }
+.deck { position: absolute; z-index: 2; left: 0; right: 0; bottom: max(6px, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+.deck.p1 { bottom: auto; top: 62px; transform: rotate(180deg); }
+.power { --k: 0; position: relative; display: flex; align-items: center; gap: 7px; height: 56px; padding: 0 14px 0 10px; overflow: hidden; border: 1.5px solid #ffffff30; border-radius: 16px; background: #161a24; color: #aeb4c2; pointer-events: auto; touch-action: none; }
+.power::before { content: ''; position: absolute; inset: 0; background: var(--c); opacity: .32; transform-origin: left; transform: scaleX(var(--k)); }
+.power > * { position: relative; }
+.power svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.power small { max-width: 72px; font-size: 13px; font-weight: 600; line-height: 1.1; text-align: left; }
+.power.ready { color: #fff; border-color: var(--c); }
+.power.ready::before { opacity: .62; }
+.power.on { border-color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 18px var(--c); }
+.power:active { transform: scale(.94); }
+.disc-score.lives { gap: 14px; align-items: center; min-height: 46px; }
+.disc-score.lives span { display: flex; gap: 3px; }
+.disc-score.lives i { width: 9px; height: 16px; border-radius: 3px; border: 1.5px solid currentColor; color: inherit; opacity: .35; }
+.disc-score.lives i.on { background: currentColor; opacity: 1; }
+.deck.four { width: 50%; gap: 6px; }
+.deck.four.p0, .deck.four.p1 { right: auto; }
+.deck.four.p2, .deck.four.p3 { left: 50%; }
+.deck.four.p3 { bottom: auto; top: 62px; transform: rotate(180deg); }
+.deck.four small { display: none; }
+.deck.four .power { padding: 0 13px; }
+.glide { position: absolute; left: 14px; right: 14px; bottom: 96px; height: 24%; display: grid; place-items: center; border: 1.5px dashed #ffffff3d; border-radius: 18px; color: #cfd2da; font-size: 16px; text-align: center; pointer-events: none; }
+.deck.own .power { padding: 0 12px 0 9px; }
+.discos-stage .hint { bottom: 92px; }
+.seat-editor { display: grid; gap: 8px; }
+.seat-editor h3 { margin: 0; font-size: 14px; font-weight: 600; color: #b9bdc8; }
+.presets { flex-wrap: wrap; }
+.presets .opt { flex: 1 1 40%; font-size: 14px; line-height: 1.2; }
+.seat-map { width: 100%; height: 300px; border-radius: 14px; background: #3b2a1e; touch-action: none; }
+.seat-map .phone { fill: #171b26; stroke: #ffffff59; stroke-width: 3; }
+.seat-map text { fill: #fff; font: 800 42px system-ui, sans-serif; pointer-events: none; }
+.seat-map g { cursor: grab; }
+.seat-map .me .phone { stroke: #fff; stroke-width: 6; }
+.seat-map .you { font-size: 25px; }
+.seat-map .spot { cursor: pointer; }
+.seat-map .spot rect { fill: #ffffff12; stroke: #ffffff70; stroke-width: 3; stroke-dasharray: 9 8; }
+.seat-map .spot path { stroke: #fff; stroke-width: 7; stroke-linecap: round; }
+.discos-stage .hud.low { inset: auto 8px calc(max(6px, env(safe-area-inset-bottom)) + 62px); }
+.discos-stage .hud.low .signal { top: auto; bottom: calc(100% + 2px); }

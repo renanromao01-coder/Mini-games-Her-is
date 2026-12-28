@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --exclude 'tinta-na-mesa/**' --exclude '**/node_modules/**'",
     "clean": "rm -rf dist"
   },
   "dependencies": {
