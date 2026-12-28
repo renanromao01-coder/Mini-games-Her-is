@@ -23,7 +23,14 @@ npm run build    # confere os tipos e gera dist/
 
 - **Modo de discos**, como no jogo de inspiração (air hockey entre celulares, descrito no começo de
   `docs/especificacao.md`): o disco desliza de uma tela para a outra como se as molduras não existissem.
-  Regras ainda por definir com ele.
+  Pedidos do Renan: sem personagens; mais mecânica do que só bater quando o disco chega; habilidades à escolha.
+  Proposta do Claude, ainda sem aprovação:
+  - *Raquete:* força pelo impulso do dedo, curva ao bater de raspão, segurar o disco por até 1 s para mirar, e
+    rebatida perfeita (tempo certo) que devolve mais forte e enche a energia mais rápido.
+  - *Habilidades:* cada jogador escolhe 2 antes da partida; a energia enche jogando. Canhão, Curva, Disco duplo,
+    Fantasma (some por um instante depois da moldura), Muralha (protege o gol), Ímã (puxa o disco), Gelo (deixa a
+    raquete rival lenta).
+  - *Mesa:* o disco acelera a cada troca; de vez em quando aparece um alvo no meio que dá energia a quem acertar.
 - **Modo de vôlei**, com efeito 3D: a junção entre os aparelhos é a rede. Pode ser 1 contra 1 ou 2 contra 2,
   sempre cada um no seu celular (decisão do Renan): no 2 contra 2 são 4 celulares, dois de cada lado da
   rede. Demais regras ainda por definir com ele. Sugestão do Claude: mostrar a altura da bola
