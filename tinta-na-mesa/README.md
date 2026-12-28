@@ -26,6 +26,9 @@ Projeto em pausa desde 28/12/2026, a pedido dele.
 - **Modo de discos**, como no jogo de inspiração (air hockey entre celulares, descrito no começo de
   `docs/especificacao.md`): o disco desliza de uma tela para a outra como se as molduras não existissem.
   Regras ainda por definir com ele.
+- **Modo de vôlei**, para 2 celulares e com efeito 3D: a junção entre os dois aparelhos é a rede, e cada
+  tela é um lado da quadra. Regras ainda por definir com ele. Sugestão do Claude: mostrar a altura da bola
+  pelo tamanho dela e pela sombra no chão.
 - **Celular que sai do lugar:** detectar pelo sensor de movimento, pausar para todos e reposicionar.
 - **Antes de seguir:** testar com 2 celulares reais (conforto, alinhamento, quanto escorregam).
 - **Defeito conhecido:** no celular, o personagem do jogador às vezes fica no desenho 2D enquanto o do
