@@ -6,7 +6,7 @@ import { BallGesture } from '../input/gesture';
 import { drawAimLine, drawIncoming } from './aim';
 import { Beams, drawMuzzleFlash } from './beams';
 import { drawCharacter, makeStain, type Stain } from './character';
-import { characterSheet, sheetCell, sheetCellSize } from './characterSheets';
+import { characterSheet, sheetCell, sheetCellSize, type CharacterSheet } from './characterSheets';
 import { ConcreteFloor } from './floor';
 import { bakeStreaks, drawBlast, drawGhosts, drawStreak, type Ghost } from './motion';
 import { drawObstacleRelief, obstacleEdges } from './obstacle';
@@ -38,7 +38,7 @@ export class ScreenView {
   private readonly wetTop = layer(); // o mesmo, em cima dos obstáculos
   private readonly particles = new Particles();
   private readonly beams: Beams;
-  private sheet: HTMLCanvasElement | null = null;
+  private sheet: CharacterSheet | null = null;
   /** Rascunho onde o quadro 3D recebe as manchas antes de ir para a tela. */
   private readonly sprite = layer();
   private streaks: HTMLCanvasElement[] = [];
@@ -282,11 +282,11 @@ export class ScreenView {
     const { ctx, sprite, pal, facing } = this;
     const px = sprite.canvas.width;
     const size = sheetCellSize();
-    const [column, row] = sheetCell(facing, this.walk, this.walk > 0);
+    const [column, row] = sheetCell(facing, this.walk, this.walk > 0 && this.sheet!.walks);
     sprite.setTransform(1, 0, 0, 1, 0, 0);
     sprite.globalCompositeOperation = 'source-over';
     sprite.clearRect(0, 0, px, px);
-    sprite.drawImage(this.sheet!, column * px, row * px, px, px, 0, 0, px, px);
+    sprite.drawImage(this.sheet!.canvas, column * px, row * px, px, px, 0, 0, px, px);
     // Só pinta onde há personagem.
     sprite.globalCompositeOperation = 'source-atop';
     sprite.setTransform(px / size, 0, 0, px / size, px / 2, px / 2);

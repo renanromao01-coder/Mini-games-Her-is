@@ -121,16 +121,12 @@ function buildModel(color: string) {
 const SLICE_MS = 5;
 
 /**
- * Folha de quadros de um jogador, ou null se o aparelho não tiver WebGL ou se a folha deixou de ser
- * necessária (`wanted`) no meio do caminho.
+ * Gera a folha de quadros de um jogador. `onPoses` recebe a folha logo que as poses paradas estão prontas;
+ * os passos vêm em seguida, na mesma folha. Devolve true se ela ficou completa.
+ * Para no meio se `wanted` disser que ela não é mais necessária; sem WebGL, lança erro.
  */
-export async function bakeCharacter(pal: Palette, player: number, cell: number, wanted: () => boolean): Promise<HTMLCanvasElement | null> {
-  let renderer: THREE.WebGLRenderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-  } catch {
-    return null;
-  }
+export async function bakeCharacter(pal: Palette, player: number, cell: number, wanted: () => boolean, onPoses: (sheet: HTMLCanvasElement) => void): Promise<boolean> {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   const rows = Math.ceil((ANGLES * FRAMES) / COLUMNS);
   const sheet = document.createElement('canvas');
   sheet.width = COLUMNS * cell;
@@ -165,16 +161,20 @@ export async function bakeCharacter(pal: Palette, player: number, cell: number, 
 
   let sliceStart = performance.now();
   let cancelled = false;
-  for (let index = 0; index < ANGLES * FRAMES; index++) {
+  for (let n = 0; n < ANGLES * FRAMES; n++) {
+    // Uma volta inteira por pose, começando pela parada.
+    const frame = Math.floor(n / ANGLES);
+    const angle = n % ANGLES;
+    const index = angle * FRAMES + frame;
+    if (n === ANGLES) onPoses(sheet);
     if (performance.now() - sliceStart > SLICE_MS) {
       await new Promise((next) => setTimeout(next, 12));
       if ((cancelled = !wanted())) break;
       sliceStart = performance.now();
     }
-    const frame = index % FRAMES;
     const phase = ((frame - 1) / STEPS) * Math.PI * 2;
     const swing = frame ? Math.sin(phase) : 0;
-    root.rotation.y = (-Math.floor(index / FRAMES) / ANGLES) * Math.PI * 2;
+    root.rotation.y = (-angle / ANGLES) * Math.PI * 2;
     legs[0].rotation.z = frame ? swing * 0.75 : 0.16;
     legs[1].rotation.z = frame ? -swing * 0.75 : -0.16;
     torso.position.y = frame ? Math.abs(Math.cos(phase)) * 0.3 : 0;
@@ -191,7 +191,7 @@ export async function bakeCharacter(pal: Palette, player: number, cell: number, 
   });
   renderer.dispose();
   renderer.forceContextLoss();
-  return cancelled ? null : sheet;
+  return !cancelled;
 }
 
 /** Posição do quadro na folha, em quadros. */

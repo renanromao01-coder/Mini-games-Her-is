@@ -122,8 +122,8 @@ function fitPlay() {
     const mine = Math.min((W - 6) / short, (H * 0.83 - 3 * pad) / long);
     const other = Math.max(0.3, Math.min((H - mine * long - 3 * pad) / short, (W - 150) / long));
     const top = (H - mine * long - other * short - 3 * pad) / 2 + pad;
-    place(1, other, (W - other * long) / 2, top, 3);
     place(0, mine, (W - mine * short) / 2, top + other * short + pad, 3);
+    place(1, other, (W - other * long) / 2, top, 3);
   } else {
     const mine = Math.min((W * 0.8 - 3 * pad) / long, (H - 2 * pad) / short);
     const other = Math.max(0.3, Math.min((W - mine * long - 3 * pad) / short, (H - 60 - pad) / long));

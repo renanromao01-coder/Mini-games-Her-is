@@ -21,8 +21,6 @@ npm run build    # confere os tipos e gera dist/
 
 ## Ideias anotadas (não começar sem o Renan pedir)
 
-Projeto em pausa desde 28/12/2026, a pedido dele.
-
 - **Modo de discos**, como no jogo de inspiração (air hockey entre celulares, descrito no começo de
   `docs/especificacao.md`): o disco desliza de uma tela para a outra como se as molduras não existissem.
   Regras ainda por definir com ele.
@@ -36,8 +34,6 @@ Projeto em pausa desde 28/12/2026, a pedido dele.
     celulares, e cada um continua controlando o próprio personagem pelo próprio celular.
 - **Celular que sai do lugar:** detectar pelo sensor de movimento, pausar para todos e reposicionar.
 - **Antes de seguir:** testar com 2 celulares reais (conforto, alinhamento, quanto escorregam).
-- **Defeito conhecido:** no celular, o personagem do jogador às vezes fica no desenho 2D enquanto o do
-  adversário já aparece em 3D.
 
 ## Passada visual
 
@@ -58,8 +54,8 @@ sempre a mesma cena: `/simulador?mesa=5&semente=2026&luz=noite&sem=relevo,brilho
 ## Personagem 3D
 
 `render/character3d.ts` monta o jogador de paintball com three.js, renderiza 32 direções x 9 passos numa folha
-de quadros, com a luz do ambiente escolhido, e fecha o WebGL. A geração é fatiada entre os quadros do jogo;
-até terminar, ou se o aparelho não tiver WebGL, vale o desenho 2D (`render/character.ts`).
+de quadros, com a luz do ambiente escolhido, e fecha o WebGL. A geração é fatiada entre os quadros do jogo,
+poucas poses por vez, começando pelas paradas; até elas saírem, ou se o aparelho não tiver WebGL, vale o desenho 2D (`render/character.ts`).
 
 ## Controles
 
